@@ -2,6 +2,7 @@
 // Служебный аккаунт приглашён в Play Console с правом «Просмотр информации о приложении».
 const { accessToken, fail, listProperties } = require('./ga.js');
 const SCOPE = 'https://www.googleapis.com/auth/androidpublisher';
+const SCOPE_GCS = 'https://www.googleapis.com/auth/devstorage.read_only';
 const API = 'https://androidpublisher.googleapis.com/androidpublisher/v3/applications/';
 // Пакеты приложений: PLAY_PACKAGES="com.a.b:Название,com.c.d:Другое"
 const DEFAULTS = 'com.pesomatch.fastloan:PesoMatch fast loan,com.axisfinance.loanguideapp:Axis Finance,com.kitapeso.budgettracker:Kita Peso';
@@ -108,8 +109,8 @@ const dateFor = (name, dates) => { for (const c of String(name || '').match(/\d+
 const DEVS = (process.env.PLAY_DEVELOPER_IDS || '9138419510909669287').split(',').map(x => x.trim()).filter(Boolean);
 const instCache = new Map(); let instAccess = null, instError = null;
 const ym = d => d.getUTCFullYear() + String(d.getUTCMonth() + 1).padStart(2, '0');
-async function gcsCsv(token, pkg, month, dev) {
-  const obj = 'stats/installs/installs_' + pkg + '_' + month + '_overview.csv';
+async function gcsCsv(token, pkg, month, dev, kind = 'overview') {
+  const obj = 'stats/installs/installs_' + pkg + '_' + month + '_' + kind + '.csv';
   const r = await fetch('https://storage.googleapis.com/storage/v1/b/pubsite_prod_' + dev + '/o/' + encodeURIComponent(obj) + '?alt=media', { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(20000) });
   if (r.status === 403 || r.status === 401) throw Object.assign(new Error('no_access'), { noAccess: true, status: r.status, body: (await r.text().catch(() => '')).slice(0, 300) });
   if (!r.ok) { if (r.status !== 404) instError = 'HTTP ' + r.status + ': ' + (await r.text().catch(() => '')).slice(0, 300); return []; }
@@ -133,6 +134,32 @@ async function installsFor(pkg, token) {
     instAccess = denied && !rows.length ? false : true;
   } catch (e) { if (e.noAccess) { instAccess = false; instError = 'HTTP ' + (e.status || 403) + ': ' + (e.body || ''); } else instError = e.message; }
   instCache.set(pkg, { t: Date.now(), v }); return v;
+}
+
+// Установки по странам за период из отчёта installs_<пакет>_<ГГГГММ>_country.csv
+const COUNTRY_COLS = ['Daily Device Installs', 'Daily User Installs', 'Install events', 'Total User Installs'];
+async function installsByCountry(pkg, from, to) {
+  const token = await accessToken(undefined, SCOPE_GCS);
+  const d0 = new Date(from + 'T00:00:00Z'), d1 = new Date(to + 'T00:00:00Z'), months = [];
+  for (let d = new Date(Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth(), 1)); d <= d1; d.setUTCMonth(d.getUTCMonth() + 1)) months.push(ym(d));
+  let rows = [];
+  for (const dev of DEVS) {
+    const all = [];
+    for (const m of months) all.push(...await gcsCsv(token, pkg, m, dev, 'country'));
+    if (all.length) { rows = all; break; }
+  }
+  // Отчёты Play формируются с задержкой: запоминаем, по какой день они вообще есть
+  const last = rows.reduce((a, r) => (r['Date'] && r['Date'] > a ? r['Date'] : a), '');
+  rows = rows.filter(r => r['Date'] && r['Date'] >= from && r['Date'] <= to);
+  const col = rows.length ? COUNTRY_COLS.find(c => rows[0][c] !== undefined) : null;
+  if (!col) return { countries: [], column: null, last };
+  const acc = {};
+  for (const r of rows) {
+    const c = String(r['Country'] || r['Country / region'] || r['Country/region'] || '').trim().toUpperCase();
+    if (!/^[A-Z]{2}$/.test(c)) continue;
+    acc[c] = (acc[c] || 0) + (Number(r[col]) || 0);
+  }
+  return { countries: Object.entries(acc).filter(([, v]) => v > 0).map(([code, installs]) => ({ code, installs })).sort((a, b) => b.installs - a.installs), column: col, last };
 }
 
 async function oneApp(p, token, gcsToken) {
@@ -165,7 +192,7 @@ let cache = null;
 async function getPlay() {
   if (cache && Date.now() - cache.t < 10000) return cache.v;
   const token = await accessToken(undefined, SCOPE);
-  let gcs = null; try { gcs = await accessToken(undefined, 'https://www.googleapis.com/auth/devstorage.read_only'); } catch {}
+  let gcs = null; try { gcs = await accessToken(undefined, SCOPE_GCS); } catch {}
   const apps = await Promise.all(packages().map(p => oneApp(p, token, gcs)));
   const fl = flags(), rl = released(), cc = countries(); for (const a of apps) { if (fl[a.id]) a.flag = fl[a.id]; if (cc[a.id]) a.country = cc[a.id];
     if (!a.tracks) continue;
@@ -180,4 +207,4 @@ async function getPlay() {
   }
   const v = { apps, installsAccess: apps.some(a => a.installs) ? true : instAccess, installsError: instError, updatedAt: new Date().toISOString() }; cache = { t: Date.now(), v }; return v;
 }
-module.exports = { getPlay };
+module.exports = { getPlay, installsByCountry };

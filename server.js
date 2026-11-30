@@ -26,6 +26,8 @@ const START = process.env.STATS_START || '2026-11-24';
 const fromFloor = f => (f && f < START ? START : f);
 // Скачивания считаем с того дня, когда приложения реально появились в магазине
 const INSTALLS_START = process.env.INSTALLS_START || '2026-11-24';
+// Откуда брать скачивания: play — отчёты Google Play (точно, но с задержкой в несколько дней), ga4 — первые запуски (сразу, но приблизительно)
+const INSTALLS_SOURCE = (process.env.INSTALLS_SOURCE || 'play').toLowerCase();
 const instFloor = f => { const x = fromFloor(f); return x && x < INSTALLS_START ? INSTALLS_START : x; };
 // Страны, которые не учитываем вообще (эмулятор разработчика). EXCLUDE_COUNTRIES= пусто — считать все.
 const EXCL = new Set((process.env.EXCLUDE_COUNTRIES !== undefined ? process.env.EXCLUDE_COUNTRIES : 'LK,RU').split(',').map(x => x.trim().toUpperCase()).filter(Boolean));
@@ -148,9 +150,9 @@ async function sources(from, to) {
     const inst = await appInstalls(instFloor(from), to).catch(() => null);
     if (inst) for (const x of sources) {
       const a = (inst.apps || []).find(p => p.key === x.sub1);
-      if (a) { x.installs = (a.countries || []).reduce((s, c) => s + c.installs, 0); x.installsCountries = a.countries || []; }
+      if (a) { x.installs = (a.countries || []).reduce((s, c) => s + c.installs, 0); x.installsCountries = a.countries || []; x.installsSource = a.source || ''; }
     }
-    return { demo: false, currency: 'USD', sources, installsFrom: instFloor(from), updatedAt: new Date().toISOString() };
+    return { demo: false, currency: 'USD', sources, installsFrom: instFloor(from), installsSource: inst && inst.source, updatedAt: new Date().toISOString() };
   }, 30000);
 }
 
@@ -160,14 +162,21 @@ const srcApps = () => Object.fromEntries((process.env.SRC_APPS !== undefined ? p
 // Установки приложений по странам: первые запуски (first_open) из GA4 по каждому приложению
 async function appInstalls(from, to) {
   return cached('inst|' + from + '|' + to, async () => {
-    const pkg = srcApps();
+    const pkg = srcApps(), play = require('./play.js');
     const apps = await Promise.all(Object.keys(ga.APPS).map(async k => {
       const row = { key: k, title: ga.APPS[k].title, pkg: pkg[k] || '' };
-      try { row.countries = (await ga.installsBetween(k, from, to)).filter(c => !skipC(c.code)); }
+      // Сначала настоящие установки из отчётов Google Play, и только если их нет — первые запуски из GA4
+      if (row.pkg && INSTALLS_SOURCE !== 'ga4') {
+        try {
+          const r = await play.installsByCountry(row.pkg, from, to);
+          if (r.countries.length) { row.countries = r.countries.filter(c => !skipC(c.code)); row.source = 'play'; row.column = r.column; row.last = r.last || ''; return row; }
+        } catch (e) { row.playError = e.message; }
+      }
+      try { row.countries = (await ga.installsBetween(k, from, to)).filter(c => !skipC(c.code)); row.source = 'ga4'; }
       catch (e) { row.countries = []; row.error = e.message; }
       return row;
     }));
-    return { apps, updatedAt: new Date().toISOString() };
+    return { apps, source: apps.some(a => a.source === 'play') ? 'play' : 'ga4', playLast: apps.map(a => a.last || '').sort().pop() || '', updatedAt: new Date().toISOString() };
   }, 60000);
 }
 
