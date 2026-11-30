@@ -27,7 +27,7 @@ const fromFloor = f => (f && f < START ? START : f);
 // Скачивания считаем с того дня, когда приложения реально появились в магазине
 const INSTALLS_START = process.env.INSTALLS_START || '2026-11-24';
 // Откуда брать скачивания: play — отчёты Google Play (точно, но с задержкой в несколько дней), ga4 — первые запуски (сразу, но приблизительно)
-const INSTALLS_SOURCE = (process.env.INSTALLS_SOURCE || 'play').toLowerCase();
+const INSTALLS_SOURCE = (process.env.INSTALLS_SOURCE || 'ga4').toLowerCase();
 const instFloor = f => { const x = fromFloor(f); return x && x < INSTALLS_START ? INSTALLS_START : x; };
 // Страны, которые не учитываем вообще (эмулятор разработчика). EXCLUDE_COUNTRIES= пусто — считать все.
 const EXCL = new Set((process.env.EXCLUDE_COUNTRIES !== undefined ? process.env.EXCLUDE_COUNTRIES : 'LK,RU').split(',').map(x => x.trim().toUpperCase()).filter(Boolean));
