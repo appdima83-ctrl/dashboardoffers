@@ -28,7 +28,7 @@ const fromFloor = f => (f && f < START ? START : f);
 const INSTALLS_START = process.env.INSTALLS_START || '2026-11-24';
 const instFloor = f => { const x = fromFloor(f); return x && x < INSTALLS_START ? INSTALLS_START : x; };
 // Страны, которые не учитываем вообще (эмулятор разработчика). EXCLUDE_COUNTRIES= пусто — считать все.
-const EXCL = new Set((process.env.EXCLUDE_COUNTRIES !== undefined ? process.env.EXCLUDE_COUNTRIES : 'LK').split(',').map(x => x.trim().toUpperCase()).filter(Boolean));
+const EXCL = new Set((process.env.EXCLUDE_COUNTRIES !== undefined ? process.env.EXCLUDE_COUNTRIES : 'LK,RU').split(',').map(x => x.trim().toUpperCase()).filter(Boolean));
 const skipC = c => EXCL.has(String(c || '').toUpperCase());
 const ZERO = { hosts: 0, clicks: 0, conversions: 0, declined: 0, amount: 0 };
 const addS = (a, b) => ({ hosts: a.hosts + b.hosts, clicks: a.clicks + b.clicks, conversions: a.conversions + b.conversions, declined: a.declined + b.declined, amount: r4(a.amount + b.amount) });
