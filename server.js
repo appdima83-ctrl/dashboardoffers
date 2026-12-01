@@ -193,15 +193,28 @@ async function affise(from, to, q) {
   const todayP = cached('today|' + today + '|' + cty, () => allPages('/3.0/stats/custom', [['filter[date_from]', today], ['filter[date_to]', today], ['timezone', TZ], ...(cty ? [['filter[country]', cty]] : []), ['slice[]', 'offer'], ...(EXCL.size ? [['slice[]', 'country']] : [])]), 15000)
     .then(st => { const m = {}; for (const x of st) { if (!x.slice.offer || skipC(x.slice.country)) continue; const id = String(x.slice.offer.id); m[id] = addS(m[id] || ZERO, norm(x)); } return m; }).catch(() => null);
   const data = await cached(['s', from, to, offer, cty].join('|'), async () => {
-    const [daily, byOff, byCountry, byCO] = await Promise.all([
+    const dayBase = [...(offer && offer !== 'all' ? [...base, ['filter[offer]', offer]] : base), ['slice[]', 'year'], ['slice[]', 'month'], ['slice[]', 'day']];
+    const [daily, byOff, byCountry, byCO, byDay] = await Promise.all([
       allPages(EXCL.size ? '/3.0/stats/custom' : '/3.0/stats/getbydate', [...(offer && offer !== 'all' ? [...base, ['filter[offer]', offer]] : base), ...(EXCL.size ? [['slice[]', 'year'], ['slice[]', 'month'], ['slice[]', 'day'], ['slice[]', 'country']] : [])]),
       allPages('/3.0/stats/custom', [...base, ['slice[]', 'offer']]),
       allPages('/3.0/stats/custom', [...base, ['slice[]', 'country']]).catch(() => []),
       allPages('/3.0/stats/custom', [...base, ['slice[]', 'country'], ['slice[]', 'offer']]).catch(() => []),
+      allPages('/3.0/stats/custom', [...dayBase, ['slice[]', 'country'], ['slice[]', 'sub1']]).catch(() => []),
     ]);
+    // Приложения и страны по дням: для колонки со значками в таблице
+    const sp = srcApps(), mixA = {}, mixC = {};
+    for (const s of byDay) {
+      const d = s.slice, c = String(d.country || '').toUpperCase(), n = norm(s);
+      if (skipC(c) || !(n.hosts || n.clicks)) continue;
+      const k = `${d.year}-${String(d.month).padStart(2, '0')}-${String(d.day).padStart(2, '0')}`;
+      const a = String(d.sub1 || '').trim().toLowerCase();
+      { const m = (mixA[k] ||= {}); const e = (m[a] ||= { sub1: a, pkg: sp[a] || '', hosts: 0, clicks: 0 }); e.hosts += n.hosts; e.clicks += n.clicks; } // без метки sub1 — тоже строка, ключ ''
+      if (/^[A-Z]{2}$/.test(c)) { const m = (mixC[k] ||= {}); const e = (m[c] ||= { code: c, hosts: 0, clicks: 0 }); e.hosts += n.hosts; e.clicks += n.clicks; }
+    }
+    const srt = o => Object.values(o || {}).sort((a, b) => b.clicks - a.clicks || b.hosts - a.hosts);
     const map = {};
     for (const s of daily) { const d = s.slice; if (skipC(d.country)) continue; const k = `${d.year}-${String(d.month).padStart(2, '0')}-${String(d.day).padStart(2, '0')}`; map[k] = addS(map[k] || ZERO, norm(s)); }
-    const rows = days(from, to).map(date => ({ date, ...(map[date] || { hosts: 0, clicks: 0, conversions: 0, amount: 0 }) }));
+    const rows = days(from, to).map(date => ({ date, ...(map[date] || { hosts: 0, clicks: 0, conversions: 0, amount: 0 }), apps: srt(mixA[date]), countries: srt(mixC[date]) }));
     const offAgg = {};
     for (const s of (EXCL.size && byCO.length ? byCO : byOff)) {
       if (!s.slice.offer || skipC(s.slice.country)) continue;

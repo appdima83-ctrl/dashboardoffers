@@ -333,6 +333,14 @@ nav#nav{margin-top:0}
 .aps{display:inline-flex;align-items:center;gap:4px;flex:none;margin-left:8px}
 .ap{width:20px;height:20px;border-radius:6px;object-fit:cover;flex:none;box-shadow:0 0 0 1px rgba(255,255,255,.14)}
 .ap.pfb{display:grid;place-items:center;background:linear-gradient(160deg,#2a2a2a,#171717);color:#FF8A4C;font-weight:700;font-size:11px}
+/* Колонка «Приложения и страны» в таблице по дням */
+.mix{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap}
+.mix .ap{cursor:default}.mix .fl{display:inline-flex;line-height:0}
+.mxs{display:inline-block;width:1px;height:14px;background:rgba(255,255,255,.16);margin:0 3px;flex:none}
+.mxn{color:var(--tx2)}
+#tbl th:nth-child(2),#tbl td:nth-child(2){text-align:left;white-space:nowrap;padding-right:22px}
+.ap.pfb.mxu{color:var(--tx2);font-size:13px}
+th.mixh{cursor:default}
 .fl{font-size:15px;line-height:1;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;cursor:default}
 .flm{font-size:11px;color:var(--tx2);font-weight:600;padding-left:1px}
 .orow .n .tt{flex:0 1 auto}
@@ -886,7 +894,7 @@ async function loadAppMap(){
   if(pr&&pr.apps){sts.apps=pr.apps;fillCty(pr.apps.map(appCty))}
   if(sr&&sr.sources){const m={};for(const s of sr.sources){if(!s.sub1)continue;for(const o of s.offers||[])(m[o.id]||=[]).push({s,clicks:o.clicks,hosts:o.hosts})}stApps.byOffer=m}
  }catch{}finally{stApps.busy=null}
- if(st.rows&&!location.hash.slice(1))bars()
+ if(st.rows&&!location.hash.slice(1)){bars();if(st.T)table(st.T)}
 }
 function appsHtml(o){
  const l=stApps.byOffer&&stApps.byOffer[o.id];if(!l||!l.length)return '';
@@ -951,17 +959,32 @@ function bars(){$('#osrc').textContent=st.osrc==='affise'?'Данные из к�
  donut(L,k,tt);$('#obars').innerHTML=(L.length?`<div class="ohead"><span>Оффер</span><span></span><span>К выплате</span><span>${METRIC_LBL[k]}</span></div>`:'')+(L.length?L.map((o,i)=>{const T0=st.offToday&&st.offToday[o.id],tv0=T0?T0[k]:0,td=k==='conversions'&&T0?Math.min(T0.declined||0,tv0):0,tv=tv0-td,hot=tv>0,bad=td>0;return `<div class="orow${hot||bad?' hot':''}${bad&&!hot?' bad':''}"><div class="n"><b>${i+1}</b><span class="tt">${o.title}</span>${flagsHtml(o)}${appsHtml(o)}${hot?`<span class="up" title="${upTitle(k,tv)}">▲ +${k==='amount'?fmtM(tv,2)+' '+st.cur:fmtI(tv)}</span>`:''}${bad?`<span class="up bad" title="Отклонено сегодня: ${td}">✕ +${fmtI(td)}</span>`:''}</div><div class="otr"><div class="ofill" style="width:${o[k]/mx*100}%;opacity:${hot?1:(1-i/Math.max(L.length,1)*.55).toFixed(2)}"></div></div>${payHtml(o)}<div class="val">${k==='amount'?fmtM(o[k])+' '+st.cur:fmtI(o[k])}<small>${(o[k]/tt*100).toFixed(1).replace('.',',')}% от всех</small></div></div>`}).join(''):`<div class="msg"><p>${grow?'Сегодня прироста по офферам нет':'Нет офферов со значениями за период'}</p></div>`)+(hid&&L.length?`<div style="color:var(--tx2);font-size:12px;margin-top:6px">${grow?'Без прироста за сегодня скрыто офферов':'Скрыто офферов без значений'}: ${hid}</div>`:'')}
 document.querySelectorAll('#omodes button').forEach(b=>b.onclick=()=>{st.om=b.dataset.o;document.querySelectorAll('#omodes button').forEach(x=>x.classList.toggle('on',x===b));st.rows&&bars()});
 const PER=7;
+// Значки приложений и флаги стран в таблице по дням
+function mixCell(A,C){
+ A=A||[];C=C||[];
+ if(!A.length&&!C.length)return '<span class="mxn">—</span>';
+ const ic=a=>{const p=a.pkg?(sts.apps||[]).find(x=>x.id===a.pkg):null,nm=((p&&p.title)||srcName(a.sub1)).replace(/"/g,'&quot;'),un=a.sub1?'':' mxu',
+   tip=a.sub1?`${nm}: ${fmtI(a.clicks)} кл. · ${fmtI(a.hosts)} хостов`:`Клики без метки приложения: ${fmtI(a.clicks)} кл. · ${fmtI(a.hosts)} хостов`,
+   fb=`<span class=&quot;ap pfb&quot; title=&quot;${tip}&quot;>${nm.charAt(0)}</span>`;
+  return p&&p.icon?`<img class="ap" src="${p.icon}=s64-rw" width="20" height="20" alt="${nm}" title="${tip}" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML='${fb}'">`:`<span class="ap pfb${un}" title="${tip}">${a.sub1?nm.charAt(0):'?'}</span>`};
+ const fl=c=>`<span class="fl" title="${cname(c.code)}: ${fmtI(c.clicks)} кл. · ${fmtI(c.hosts)} хостов">${flagImg(c.code,18)}</span>`;
+ return `<span class="mix">${A.map(ic).join('')}${A.length&&C.length?'<i class="mxs"></i>':''}${C.map(fl).join('')}</span>`}
+// Те же значки за весь период — для строки «Итого»
+function mixAgg(key,id){const m={};
+ for(const r of (st.rows||[]))for(const x of (r[key]||[])){const k=x[id];if(!m[k])m[k]={...x,hosts:0,clicks:0};m[k].hosts+=x.hosts;m[k].clicks+=x.clicks}
+ return Object.values(m).sort((a,b)=>b.clicks-a.clicks||b.hosts-a.hosts)}
 function table(T){
+ st.T=T;
  const {k,d}=st.sort,all=[...st.rows].sort((a,b)=>(a[k]>b[k]?1:a[k]<b[k]?-1:0)*d),pages=Math.max(1,Math.ceil(all.length/PER));
  st.page=Math.min(Math.max(1,st.page||1),pages);
  const rows=all.slice((st.page-1)*PER,st.page*PER);
- const H=[['date','Дата'],['hosts','Хосты','Сумма дневных уникальных посетителей — не уникальные за весь период'],['clicks','Клики'],['conversions','Кол-во офферов','Все конверсии, включая отклонённые'],['amount','Заработано']];
+ const H=[['date','Дата'],['mix','Приложения и страны','Приложения, с которых шли клики в этот день, и страны кликов'],['hosts','Хосты','Сумма дневных уникальных посетителей — не уникальные за весь период'],['clicks','Клики'],['conversions','Кол-во офферов','Все конверсии, включая отклонённые'],['amount','Заработано']];
  const pg=(()=>{const s=new Set([1,pages,st.page-1,st.page,st.page+1]),L=[...s].filter(x=>x>=1&&x<=pages).sort((a,b)=>a-b),o=[];L.forEach((x,i)=>{if(i&&x-L[i-1]>1)o.push('…');o.push(x)});return o})();
  const from=all.length?(st.page-1)*PER+1:0,to=Math.min(all.length,st.page*PER);
- $('#tbl').innerHTML=`<div class="tbs"><table><thead><tr>${H.map(h=>`<th data-k="${h[0]}" title="${h[2]||''}">${h[1]}${k===h[0]?(d>0?' ▲':' ▼'):''}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr><td>${dm(r.date)}</td><td>${fmtI(r.hosts)}</td><td>${fmtI(r.clicks)}</td><td>${fmtI(r.conversions)}</td><td>${fmtM(r.amount)} ${st.cur}</td></tr>`).join('')}</tbody>
- <tfoot><tr><td>Итого за период</td><td title="Сумма дневных уникальных посетителей">${fmtI(T.hosts)}</td><td>${fmtI(T.clicks)}</td><td>${fmtI(T.conversions)}</td><td>${fmtM(T.amount)} ${st.cur}</td></tr></tfoot></table></div>
+ $('#tbl').innerHTML=`<div class="tbs"><table><thead><tr>${H.map(h=>h[0]==='mix'?`<th class="mixh" title="${h[2]}">${h[1]}</th>`:`<th data-k="${h[0]}" title="${h[2]||''}">${h[1]}${k===h[0]?(d>0?' ▲':' ▼'):''}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr><td>${dm(r.date)}</td><td>${mixCell(r.apps,r.countries)}</td><td>${fmtI(r.hosts)}</td><td>${fmtI(r.clicks)}</td><td>${fmtI(r.conversions)}</td><td>${fmtM(r.amount)} ${st.cur}</td></tr>`).join('')}</tbody>
+ <tfoot><tr><td>Итого за период</td><td>${mixCell(mixAgg('apps','sub1'),mixAgg('countries','code'))}</td><td title="Сумма дневных уникальных посетителей">${fmtI(T.hosts)}</td><td>${fmtI(T.clicks)}</td><td>${fmtI(T.conversions)}</td><td>${fmtM(T.amount)} ${st.cur}</td></tr></tfoot></table></div>
  <div class="pager"><span class="pi">${from}–${to} из ${all.length} дней</span><div class="pb"><button data-p="${st.page-1}" ${st.page<=1?'disabled':''} aria-label="Назад">‹</button>${pg.map(x=>x==='…'?'<span class="dots">…</span>':`<button data-p="${x}" class="${x===st.page?'on':''}">${x}</button>`).join('')}<button data-p="${st.page+1}" ${st.page>=pages?'disabled':''} aria-label="Вперёд">›</button></div></div>`;
- document.querySelectorAll('#tbl th').forEach(th=>th.onclick=()=>{const kk=th.dataset.k;st.sort={k:kk,d:st.sort.k===kk?-st.sort.d:1};st.page=1;table(T)});
+ document.querySelectorAll('#tbl th[data-k]').forEach(th=>th.onclick=()=>{const kk=th.dataset.k;st.sort={k:kk,d:st.sort.k===kk?-st.sort.d:1};st.page=1;table(T)});
  document.querySelectorAll('#tbl .pager button').forEach(b=>b.onclick=()=>{st.page=+b.dataset.p;table(T)})
 }
 // монотонная кубическая интерполяция (Fritsch–Carlson): без ложных пиков и отрицательных значений
