@@ -238,6 +238,13 @@ svg.ico{width:17px!important;height:17px!important;flex:none;display:block}svg.c
 .range input,.range select{background:transparent!important;border:0!important;padding:0!important;box-shadow:none!important;color:#ececea;font:inherit;font-size:14px;outline:none;cursor:pointer;color-scheme:dark;-webkit-appearance:none;appearance:none}
 .range input[type=date]{width:112px}.range input::-webkit-calendar-picker-indicator{display:none}
 .range select{padding-right:4px!important;min-width:84px}
+/* Выбор страны: раскрывать список по клику в любую точку пилюли, а не только по тексту.
+   Значок и шеврон уводим в абсолют и выключаем им клики, select остаётся единственным
+   элементом в потоке и растягивается на всю высоту и ширину. */
+.range.sel{position:relative}
+.range.sel>.ico{position:absolute;left:14px;top:50%;transform:translateY(-50%);pointer-events:none}
+.range.sel>.chev{position:absolute;right:14px;top:50%;transform:translateY(-50%);pointer-events:none}
+.range.sel>select{flex:1 1 auto;align-self:stretch;height:100%;min-width:0;padding:0 22px 0 26px!important}
 button.act{height:44px;display:inline-flex;align-items:center;gap:9px;padding:0 18px}
 button.act .ico{color:#a3a3a1}button.act:hover .ico{color:#fff}
 button.act.busy .ico{animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
@@ -1354,6 +1361,7 @@ async function loadInstalls(){
   const j=await r.json();
   if(!r.ok)throw new Error(j.message||'Не удалось получить установки');
   stInst.data=j;stInst.error=null;
+  fillCty((j.apps||[]).flatMap(a=>(a.countries||[]).map(c=>c.code))); // страны скачиваний тоже можно выбрать
  }catch(e){stInst.error=e}finally{stInst.busy=null}
  renderInstalls()
 }
