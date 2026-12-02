@@ -822,6 +822,23 @@ body{background-image:none!important}
 .card.qi .qs{flex:1 0 100%;color:var(--tx2);font-size:12px;opacity:.85;margin-top:4px}
 @media(max-width:700px){.qrow{gap:10px;margin-top:12px}.card.qi{padding:12px 13px}.card.qi .ql{font-size:11.5px}.card.qi b{font-size:17px}.card.qi .qs{font-size:11px}}
 @media(max-width:420px){.qrow{gap:8px}.card.qi{padding:10px 11px}.card.qi .ql{font-size:11px}.card.qi b{font-size:15px}.card.qi .qs{font-size:10.5px}}
+/* Часы суток по странам: столбик — клики за час, зелёный — час, в который пришли конверсии */
+.hrs{display:flex;flex-direction:column;gap:12px}
+.hrow,.hax{display:grid;grid-template-columns:132px minmax(0,1fr) 132px;gap:12px;align-items:center}
+.hrow .hc{display:flex;align-items:center;gap:7px;min-width:0;font-size:13px}
+.hrow .hc span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hbars,.haxi{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:2px}
+.hbars{align-items:end;height:48px}
+.hb{position:relative;height:100%;display:flex;align-items:flex-end;border-radius:3px;background:rgba(255,255,255,.04);cursor:help}
+.hb>i{display:block;width:100%;border-radius:3px;background:linear-gradient(180deg,#FFA05C,#E0680C)}
+.hb.z{background:rgba(255,255,255,.02)}
+.hb.pay>i{background:linear-gradient(180deg,#5ee7b5,#1c9d78);box-shadow:0 0 12px rgba(52,211,153,.5)}
+.hb.pay:after{content:'';position:absolute;left:50%;top:-7px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:#34D399}
+.haxi{font-size:10px;color:var(--tx2);font-variant-numeric:tabular-nums}
+.haxi span{text-align:center}
+.hsum{text-align:right;font-size:11.5px;color:var(--tx2);font-variant-numeric:tabular-nums;line-height:1.5}
+.hsum b{display:block;color:#fff;font-size:14px;font-weight:600}
+@media(max-width:700px){.hrow,.hax{grid-template-columns:98px minmax(0,1fr);row-gap:4px}.hrow .hc{font-size:12px}.hbars{height:40px}.hsum{grid-column:1/-1;text-align:left}.hsum b{display:inline;margin-right:8px;font-size:13px}}
 .dlt{font-weight:600}.dlt.up{color:#6fdc9c}.dlt.dn{color:#ff9b84}.dlt.nt{color:var(--tx2);font-weight:500}
 #instBody tfoot td{font-weight:600}#instBody tfoot tr.sub td{font-weight:500;color:var(--tx2);border-top:0}
 /* плитки метрик: цифры и плашки масштабируются под ширину карточки */
@@ -872,6 +889,7 @@ body{background-image:none!important}
 <div class="panel"><div class="tabs"><h2 style="margin:0 12px 0 0;align-self:center">Офферы по результату</h2><div id="omodes" style="display:flex;gap:6px"><button data-o="conversions" class="on">Конверсии</button><button data-o="amount">Сумма</button><button data-o="clicks">Клики</button><button data-o="hosts">Хосты</button></div></div><div id="osrc" style="color:var(--tx2);font-size:12px;margin:-4px 0 6px"></div><div id="obars"></div></div>
 <div class="panel w" id="geoPanel"><h2>Трафик по странам</h2><div class="geolist" id="geoList"></div></div>
 </div>
+<div class="panel" id="hrsPanel"><h2>Когда клики приносят деньги</h2><div id="hrsSub" style="color:var(--tx2);font-size:12px;margin:-4px 0 12px"></div><div id="hrsBody"></div></div>
 <div class="panel" id="instPanel"><h2>Установки приложений</h2><div id="instSrc" style="color:var(--tx2);font-size:12px;margin:-4px 0 10px"></div><div id="instBody"></div></div>
 <div class="panel tblwrap" id="tbl"></div>
 </div>
@@ -915,7 +933,7 @@ async function load(){lastLoad=Date.now();
   if(!st.rows||st.rows.length!==j.rows.length)st.page=1;st.rows=j.rows;st.prev=j.prev||null;st.geo=j.geo||null;fillCty((j.geo||[]).map(g=>g.code));st.balance=j.balance;st.offToday=j.offersToday||null;st.today=j.today;st.offers=j.offers||[];st.osrc=j.offersSource;st.error=null;st.stale=false;$('#demo').hidden=!j.demo;
   const t=new Date(j.updatedAt);$('#upd').textContent='Обновлено: '+t.toLocaleTimeString('ru-RU');$('#sync').textContent=t.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});$('#upd').className='upd';
  }catch(e){if(e.name==='AbortError')return;st.error=e;if(st.rows){st.stale=true;$('#upd').textContent='Данные не обновлены';$('#upd').className='upd stale'}}
- render();loadAppMap();loadInstalls();
+ render();loadAppMap();loadInstalls();loadHours();
 }
 // Иконки приложений у оффера: откуда пришли клики и хосты (по метке sub1)
 const stApps={byOffer:null,bySrc:null,busy:null};
@@ -1394,6 +1412,39 @@ function playRender(){
   </div>`}).join('')}</div>`}
 $('#playRefresh').onclick=loadPlay;
 $('#playBody').addEventListener('change',e=>{const s=e.target.closest('select[data-pm]');if(!s)return;markSet(s.dataset.pm,s.value);const l=s.closest('.pmark');l.className='pmark m-'+(s.value||'none')});
+// ---------- Часы суток: когда клики приносят деньги ----------
+const stHrs={data:null,error:null,busy:null};
+async function loadHours(){
+ const from=$('#from').value,to=$('#to').value,key=from+'|'+to;
+ if(stHrs.busy===key)return;stHrs.busy=key;
+ if(!stHrs.data)$('#hrsBody').innerHTML='<div class="sk" style="height:120px"></div>';
+ try{
+  const r=await fetch('/api/hours?'+new URLSearchParams({from,to}),{credentials:'same-origin'});
+  const j=await r.json();
+  if(!r.ok)throw new Error(j.message||'Не удалось получить статистику по часам');
+  stHrs.data=j;stHrs.error=null;
+ }catch(e){stHrs.error=e}finally{stHrs.busy=null}
+ renderHours()
+}
+function renderHours(){
+ const box=$('#hrsBody'),sub=$('#hrsSub');if(!box)return;
+ if(!stHrs.data){if(stHrs.error){box.innerHTML=`<div class="msg"><p>${stHrs.error.message}</p></div>`;sub.textContent=''}return}
+ const sel=sts.cty||'',rows=(stHrs.data.rows||[]).filter(r=>!sel||r.code===sel);
+ sub.textContent='Столбик — клики за этот час, зелёным — часы, в которые пришли конверсии. Время местное для каждой страны'+(sel?' · только '+cname(sel):'');
+ if(!rows.length){box.innerHTML=`<div class="msg"><p>${sel?'В выбранной стране кликов за период нет':'За период кликов нет'}</p></div>`;return}
+ const hh=h=>String(h).padStart(2,'0');
+ const ax=`<div class="hax"><span></span><div class="haxi">${Array.from({length:24},(_,h)=>`<span>${h%3===0?hh(h):''}</span>`).join('')}</div><span></span></div>`;
+ box.innerHTML='<div class="hrs">'+rows.map(r=>{
+  const mx=Math.max(1,...r.hours.map(h=>h.clicks));
+  const cells=r.hours.map((h,i)=>{
+   const tip=`${hh(i)}:00${r.local?'':' (время кабинета, пояс страны неизвестен)'} · ${fmtI(h.clicks)} ${plural(h.clicks,['клик','клика','кликов'])}`
+    +(h.conversions?` · ${fmtI(h.conversions)} ${plural(h.conversions,['конверсия','конверсии','конверсий'])} на ${fmtM(h.amount,2)} $`:' · конверсий нет');
+   return `<span class="hb${h.conversions?' pay':''}${h.clicks?'':' z'}" title="${tip}">${h.clicks?`<i style="height:${Math.max(8,Math.round(h.clicks/mx*100))}%"></i>`:''}</span>`}).join('');
+  const zn=r.local?r.zone.replace(/_/g,' '):'пояс страны неизвестен, показано время кабинета';
+  return `<div class="hrow"><div class="hc">${flagImg(r.code,18)}<span title="${cname(r.code)} · ${zn}">${cname(r.code)}</span></div>`
+   +`<div class="hbars">${cells}</div>`
+   +`<div class="hsum"><b>${fmtM(r.amount,2)} $</b>${fmtI(r.clicks)} кл. · ${fmtI(r.conversions)} конв.</div></div>`}).join('')+'</div>'+ax;
+}
 // ---------- Приложения (Firebase / GA4) ----------
 const stInst={data:null,error:null,busy:null,all:false};
 async function loadInstalls(){

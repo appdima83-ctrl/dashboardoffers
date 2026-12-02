@@ -271,6 +271,45 @@ async function affise(from, to, q) {
   data.geo = (data.geo || []).map(g => ({ ...g, offers: (g.offers || []).filter(o => !hidden(o)) }));
   return { ...data, convsOk: !!convs, offers: data.offers.map(o => ({ ...o, convs: byOffer[o.id] || [], countries: (cat[o.id] || {}).countries || [], payouts: ((cat[o.id] || {}).payouts || []).map(p => { if (p.type === 'percent' || p.currency === 'USD') return p; const u = toUsd(p.revenue, p.currency, rates); return u === null ? p : { ...p, usd: r4(u), rate: r4(u / p.revenue) }; }) })), balance: await balP, today, offersToday: await todayP };
 }
+// Часовые пояса стран — чтобы показывать «во сколько кликали» по местному времени страны,
+// а не по времени кабинета. Для страны вне списка берём время кабинета и помечаем это в ответе.
+const TZC = { PH: 'Asia/Manila', ZA: 'Africa/Johannesburg', IN: 'Asia/Kolkata', PK: 'Asia/Karachi', BD: 'Asia/Dhaka', LK: 'Asia/Colombo', NP: 'Asia/Kathmandu', MY: 'Asia/Kuala_Lumpur', ID: 'Asia/Jakarta', VN: 'Asia/Ho_Chi_Minh', TH: 'Asia/Bangkok', SG: 'Asia/Singapore', HK: 'Asia/Hong_Kong', CN: 'Asia/Shanghai', JP: 'Asia/Tokyo', KR: 'Asia/Seoul',
+  KE: 'Africa/Nairobi', TZ: 'Africa/Dar_es_Salaam', UG: 'Africa/Kampala', NG: 'Africa/Lagos', GH: 'Africa/Accra', CI: 'Africa/Abidjan', SN: 'Africa/Dakar', CM: 'Africa/Douala', ZM: 'Africa/Lusaka', ZW: 'Africa/Harare', MZ: 'Africa/Maputo', BW: 'Africa/Gaborone', NA: 'Africa/Windhoek', ET: 'Africa/Addis_Ababa', EG: 'Africa/Cairo', MA: 'Africa/Casablanca', DZ: 'Africa/Algiers', TN: 'Africa/Tunis',
+  MX: 'America/Mexico_City', CO: 'America/Bogota', PE: 'America/Lima', CL: 'America/Santiago', AR: 'America/Argentina/Buenos_Aires', BR: 'America/Sao_Paulo', US: 'America/Chicago', CA: 'America/Toronto',
+  ES: 'Europe/Madrid', PT: 'Europe/Lisbon', GB: 'Europe/London', FR: 'Europe/Paris', DE: 'Europe/Berlin', IT: 'Europe/Rome', NL: 'Europe/Amsterdam', PL: 'Europe/Warsaw', UA: 'Europe/Kyiv', RU: 'Europe/Moscow', TR: 'Europe/Istanbul',
+  KZ: 'Asia/Almaty', UZ: 'Asia/Tashkent', KG: 'Asia/Bishkek', AZ: 'Asia/Baku', GE: 'Asia/Tbilisi', AE: 'Asia/Dubai', QA: 'Asia/Qatar', SA: 'Asia/Riyadh', KW: 'Asia/Kuwait', IQ: 'Asia/Baghdad', JO: 'Asia/Amman', LB: 'Asia/Beirut', IL: 'Asia/Jerusalem', AU: 'Australia/Sydney', NZ: 'Pacific/Auckland' };
+function tzShift(zone, dayISO) {
+  try {
+    const part = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'longOffset' }).formatToParts(new Date(dayISO + 'T12:00:00Z')).find(x => x.type === 'timeZoneName');
+    const m = /GMT([+-])(\d{2}):(\d{2})/.exec(part ? part.value : '');
+    return m ? (m[1] === '-' ? -1 : 1) * (+m[2] + +m[3] / 60) : null;
+  } catch { return null; }
+}
+// Во сколько кликают и во сколько эти клики приносят деньги — по часам местного времени страны.
+// Часы берём в UTC (slice[]=hour агрегирует час суток за весь период) и сдвигаем на пояс страны.
+async function hoursByCountry(from, to) {
+  return cached('hours|' + from + '|' + to, async () => {
+    const st = await allPages('/3.0/stats/custom', [['filter[date_from]', from], ['filter[date_to]', to], ['timezone', 'UTC'], ['slice[]', 'hour'], ['slice[]', 'country']]);
+    const mid = days(from, to)[Math.floor(days(from, to).length / 2)] || from;
+    const map = {};
+    for (const x of st) {
+      const c = String(x.slice.country || '').toUpperCase();
+      if (!/^[A-Z]{2}$/.test(c) || skipC(c)) continue;
+      const n = norm(x);
+      if (!(n.clicks || n.hosts || n.conversions)) continue;
+      const row = map[c] || (map[c] = { code: c, zone: TZC[c] || '', shift: TZC[c] ? tzShift(TZC[c], mid) : null, hours: Array.from({ length: 24 }, () => ({ hosts: 0, clicks: 0, conversions: 0, amount: 0 })) });
+      const sh = row.shift === null ? 0 : row.shift;
+      const h = ((Math.round((Number(x.slice.hour) || 0) + sh)) % 24 + 24) % 24;
+      const cell = row.hours[h];
+      cell.hosts += n.hosts; cell.clicks += n.clicks; cell.conversions += n.conversions; cell.amount = r4(cell.amount + n.amount);
+    }
+    const rows = Object.values(map).map(r => {
+      const t = r.hours.reduce((a, h) => ({ hosts: a.hosts + h.hosts, clicks: a.clicks + h.clicks, conversions: a.conversions + h.conversions, amount: r4(a.amount + h.amount) }), { hosts: 0, clicks: 0, conversions: 0, amount: 0 });
+      return { ...r, local: r.shift !== null, ...t };
+    }).sort((a, b) => b.amount - a.amount || b.clicks - a.clicks);
+    return { rows, cabinetTz: TZ, updatedAt: new Date().toISOString() };
+  }, 60000);
+}
 // Отдельные конверсии: дата, статус, удержание и номер счёта. В stats/custom этого нет —
 // только суммы, поэтому для «когда заработано и выплачено ли» нужен stats/conversions.
 // Внимание: у этого метода параметры без filter[...] — date_from/date_to как есть.
@@ -359,6 +398,12 @@ http.createServer(async (req, res) => {
   if (u.pathname.startsWith('/api/ga/')) {
     try { return send(res, 200, await ga.getApp(u.pathname.slice(8), +u.searchParams.get('days'))); }
     catch (e) { return send(res, e.code === 'not_found' ? 404 : 502, { error: e.code || 'upstream', message: e.message }); }
+  }
+  if (u.pathname === '/api/hours') {
+    const from = u.searchParams.get('from'), to = u.searchParams.get('to');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from || '') || !/^\d{4}-\d{2}-\d{2}$/.test(to || '')) return send(res, 400, { error: 'bad_request', message: 'Некорректные даты' });
+    try { return send(res, 200, await hoursByCountry(fromFloor(from), to)); }
+    catch (e) { return send(res, 502, { error: e.code || 'upstream', message: e.message }); }
   }
   if (u.pathname === '/api/installs') {
     const from = u.searchParams.get('from'), to = u.searchParams.get('to');
