@@ -845,6 +845,18 @@ body{background-image:none!important}
 @media(max-width:430px){.hrow .hhd{flex-wrap:wrap;row-gap:2px}.hsum{margin-left:0;flex:1 0 100%;text-align:left}}
 .dlt{font-weight:600}.dlt.up{color:#6fdc9c}.dlt.dn{color:#ff9b84}.dlt.nt{color:var(--tx2);font-weight:500}
 #instBody tfoot td{font-weight:600}#instBody tfoot tr.sub td{font-weight:500;color:var(--tx2);border-top:0}
+.shl{display:none}
+/* телефон: таблицы влезают в экран целиком — короткие заголовки, дата без года, в установках только иконки приложений */
+@media(max-width:700px){
+ .lgl{display:none}.shl{display:inline}
+ #tbl table,#instBody table{min-width:0}
+ #tbl th,#tbl td,#instBody th,#instBody td{padding:8px 5px;font-size:12px}
+ #tbl .yr,#instBody .anm{display:none}
+ #tbl td:first-child,#tbl th:first-child,#tbl td:last-child,#tbl th:last-child{white-space:nowrap}
+ #instBody td:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px}
+ #instBody th img{margin-right:0!important}
+ #instBody tfoot tr.sub td:first-child{white-space:normal}
+}
 /* плитки метрик: цифры и плашки масштабируются под ширину карточки */
 #srcBody .srcc{container-type:inline-size}
 #srcBody .srck{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -911,6 +923,8 @@ const fmtI=n=>Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g,' ');
 const fmtM=(n,d=4)=>{const [a,b]=n.toFixed(d).split('.');return a.replace(/\B(?=(\d{3})+(?!\d))/g,' ')+','+b};
 const pad=n=>String(n).padStart(2,'0'),ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const dm=s=>s.split('-').reverse().join('.');
+const sh=(lg,sm)=>`<span class="lgl">${lg}</span><span class="shl">${sm}</span>`; // длинная подпись на десктопе, короткая на телефоне
+const dmh=s=>{const [y,m,d]=s.split('-');return `${d}.${m}<span class="yr">.${y}</span>`};
 const dm2=s=>(s||'').split('-').reverse().slice(0,2).join('.'); // 24.11 — для подписей, где год лишний
 const pct=v=>Math.abs(v)<10?v.toFixed(1).replace('.',',').replace(/,0$/,''):String(Math.round(v));
 const dayBefore=s=>{if(!s)return '';const d=new Date(s+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10)};
@@ -1083,11 +1097,11 @@ function table(T){
  const {k,d}=st.sort,all=[...st.rows].sort((a,b)=>(a[k]>b[k]?1:a[k]<b[k]?-1:0)*d),pages=Math.max(1,Math.ceil(all.length/PER));
  st.page=Math.min(Math.max(1,st.page||1),pages);
  const rows=all.slice((st.page-1)*PER,st.page*PER);
- const H=[['date','Дата'],['mix','Приложения и страны','Приложения, с которых шли клики в этот день, и страны кликов'],['hosts','Хосты','Сумма дневных уникальных посетителей — не уникальные за весь период'],['clicks','Клики'],['conversions','Кол-во офферов','Все конверсии, включая отклонённые'],['amount','Заработано']];
+ const H=[['date','Дата'],['mix',sh('Приложения и страны','Где'),'Приложения, с которых шли клики в этот день, и страны кликов'],['hosts','Хосты','Сумма дневных уникальных посетителей — не уникальные за весь период'],['clicks','Клики'],['conversions',sh('Кол-во офферов','Конв.'),'Все конверсии, включая отклонённые'],['amount',sh('Заработано',st.cur)]];
  const pg=(()=>{const s=new Set([1,pages,st.page-1,st.page,st.page+1]),L=[...s].filter(x=>x>=1&&x<=pages).sort((a,b)=>a-b),o=[];L.forEach((x,i)=>{if(i&&x-L[i-1]>1)o.push('…');o.push(x)});return o})();
  const from=all.length?(st.page-1)*PER+1:0,to=Math.min(all.length,st.page*PER);
- $('#tbl').innerHTML=`<div class="tbs"><table><thead><tr>${H.map(h=>h[0]==='mix'?`<th class="mixh" title="${h[2]}">${h[1]}</th>`:`<th data-k="${h[0]}" title="${h[2]||''}">${h[1]}${k===h[0]?(d>0?' ▲':' ▼'):''}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr><td>${dm(r.date)}</td><td>${mixCell(r.apps,r.countries)}</td><td>${fmtI(r.hosts)}</td><td>${fmtI(r.clicks)}</td><td>${fmtI(r.conversions)}</td><td>${fmtM(r.amount)} ${st.cur}</td></tr>`).join('')}</tbody>
- <tfoot><tr><td>Итого за период</td><td>${mixCell(mixAgg('apps','sub1'),mixAgg('countries','code'))}</td><td title="Сумма дневных уникальных посетителей">${fmtI(T.hosts)}</td><td>${fmtI(T.clicks)}</td><td>${fmtI(T.conversions)}</td><td>${fmtM(T.amount)} ${st.cur}</td></tr></tfoot></table></div>
+ $('#tbl').innerHTML=`<div class="tbs"><table><thead><tr>${H.map(h=>h[0]==='mix'?`<th class="mixh" title="${h[2]}">${h[1]}</th>`:`<th data-k="${h[0]}" title="${h[2]||''}">${h[1]}${k===h[0]?(d>0?' ▲':' ▼'):''}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr><td>${dmh(r.date)}</td><td>${mixCell(r.apps,r.countries)}</td><td>${fmtI(r.hosts)}</td><td>${fmtI(r.clicks)}</td><td>${fmtI(r.conversions)}</td><td>${fmtM(r.amount)}<span class="lgl"> ${st.cur}</span></td></tr>`).join('')}</tbody>
+ <tfoot><tr><td>Итого<span class="lgl"> за период</span></td><td>${mixCell(mixAgg('apps','sub1'),mixAgg('countries','code'))}</td><td title="Сумма дневных уникальных посетителей">${fmtI(T.hosts)}</td><td>${fmtI(T.clicks)}</td><td>${fmtI(T.conversions)}</td><td>${fmtM(T.amount)}<span class="lgl"> ${st.cur}</span></td></tr></tfoot></table></div>
  <div class="pager"><span class="pi">${from}–${to} из ${all.length} дней</span><div class="pb"><button data-p="${st.page-1}" ${st.page<=1?'disabled':''} aria-label="Назад">‹</button>${pg.map(x=>x==='…'?'<span class="dots">…</span>':`<button data-p="${x}" class="${x===st.page?'on':''}">${x}</button>`).join('')}<button data-p="${st.page+1}" ${st.page>=pages?'disabled':''} aria-label="Вперёд">›</button></div></div>`;
  document.querySelectorAll('#tbl th[data-k]').forEach(th=>th.onclick=()=>{const kk=th.dataset.k;st.sort={k:kk,d:st.sort.k===kk?-st.sort.d:1};st.page=1;table(T)});
  document.querySelectorAll('#tbl .pager button').forEach(b=>b.onclick=()=>{st.page=+b.dataset.p;table(T)})
@@ -1481,7 +1495,7 @@ function renderInstalls(){
  const ico=a=>{const p=(sts.apps||[]).find(x=>x.id===a.pkg);return p&&p.icon?`<img src="${p.icon}" width="18" height="18" style="border-radius:5px;vertical-align:-4px;margin-right:6px" alt="">`:''};
  const err=errs.length?`<div style="color:#F87171;font-size:12px;margin-top:10px">${errs.map(a=>a.title+': '+a.error).join('<br>')}</div>`:'';
  if(!codes.length){box.innerHTML=`<div class="msg"><p>${sel?'В выбранной стране установок за период нет':'За период установок нет'}</p></div>`+err;return}
- const th=apps.map(a=>`<th style="text-align:right">${ico(a)}${a.title}</th>`).join('');
+ const th=apps.map(a=>`<th style="text-align:right" title="${a.title}">${ico(a)}<span class="anm">${a.title}</span></th>`).join('');
  const vis=stInst.all?codes:codes.slice(0,10);
  const trs=vis.map(c=>`<tr><td>${flagImg(c,18)} ${cname(c)}</td>${apps.map(a=>`<td style="text-align:right">${val(a,c)?fmtI(val(a,c)):'—'}</td>`).join('')}<td style="text-align:right;font-weight:600">${fmtI(tot(c))}</td></tr>`).join('');
  const sum=a=>codes.reduce((s,c)=>s+val(a,c),0);
