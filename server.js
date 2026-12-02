@@ -250,12 +250,42 @@ async function affise(from, to, q) {
     return { demo: false, currency: 'USD', rows, offers, geo, prev, offersSource: 'affise', updatedAt: new Date().toISOString() };
   });
   const cat = await catP, rates = await ratesP;
+  // Конверсии по офферам: когда заработано, подтверждено ли, выплачено ли
+  const convs = await convList(from, to).catch(() => null);
+  const byOffer = {};
+  if (convs) for (const c of convs) {
+    const cc = String(c.country || '').toUpperCase();
+    if (skipC(cc) || (cty && cc !== cty)) continue;
+    const rev = Number(c.revenue) || 0, cur = String(c.currency || 'USD').toUpperCase();
+    const usd = cur === 'USD' ? rev : toUsd(rev, cur, rates);
+    (byOffer[String(c.offer_id || (c.offer || {}).id || '')] ||= []).push({
+      at: String(c.created_at || '').replace(' ', 'T'), status: String(c.status || ''), revenue: r4(rev), currency: cur,
+      usd: usd === null ? null : r4(usd), hold: c.hold_date_expire || '', invoice: c.invoice_id || '', sub1: c.sub1 || '', country: cc,
+    });
+  }
+  for (const l of Object.values(byOffer)) l.sort((a, b) => (a.at < b.at ? 1 : -1));
   // Скрытые офферы (названия или ID через запятую, регистр не важен). HIDE_OFFERS= пусто — показывать все.
   const hide = new Set((process.env.HIDE_OFFERS !== undefined ? process.env.HIDE_OFFERS : '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean));
   const hidden = o => hide.has(String(o.id).toLowerCase()) || hide.has(String(o.title || '').toLowerCase());
   data.offers = data.offers.filter(o => !hidden(o));
   data.geo = (data.geo || []).map(g => ({ ...g, offers: (g.offers || []).filter(o => !hidden(o)) }));
-  return { ...data, offers: data.offers.map(o => ({ ...o, countries: (cat[o.id] || {}).countries || [], payouts: ((cat[o.id] || {}).payouts || []).map(p => { if (p.type === 'percent' || p.currency === 'USD') return p; const u = toUsd(p.revenue, p.currency, rates); return u === null ? p : { ...p, usd: r4(u), rate: r4(u / p.revenue) }; }) })), balance: await balP, today, offersToday: await todayP };
+  return { ...data, convsOk: !!convs, offers: data.offers.map(o => ({ ...o, convs: byOffer[o.id] || [], countries: (cat[o.id] || {}).countries || [], payouts: ((cat[o.id] || {}).payouts || []).map(p => { if (p.type === 'percent' || p.currency === 'USD') return p; const u = toUsd(p.revenue, p.currency, rates); return u === null ? p : { ...p, usd: r4(u), rate: r4(u / p.revenue) }; }) })), balance: await balP, today, offersToday: await todayP };
+}
+// Отдельные конверсии: дата, статус, удержание и номер счёта. В stats/custom этого нет —
+// только суммы, поэтому для «когда заработано и выплачено ли» нужен stats/conversions.
+// Внимание: у этого метода параметры без filter[...] — date_from/date_to как есть.
+async function convList(from, to) {
+  return cached('conv|' + from + '|' + to, async () => {
+    const out = [];
+    for (let page = 1; page <= 20; page++) {
+      const j = await aget('/3.0/stats/conversions', [['date_from', from], ['date_to', to], ['limit', 500], ['page', page]]);
+      const part = j.conversions || [];
+      out.push(...part);
+      const total = (j.pagination || {}).total_count || 0;
+      if (!part.length || out.length >= total) break;
+    }
+    return out;
+  }, 60000);
 }
 // Каталог офферов: страны оффера = страны из тарифов (payments) + двухбуквенные категории (ZA, IN, PH…)
 async function offersCatalog() {
