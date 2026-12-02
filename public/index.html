@@ -823,10 +823,12 @@ body{background-image:none!important}
 @media(max-width:700px){.qrow{gap:10px;margin-top:12px}.card.qi{padding:12px 13px}.card.qi .ql{font-size:11.5px}.card.qi b{font-size:17px}.card.qi .qs{font-size:11px}}
 @media(max-width:420px){.qrow{gap:8px}.card.qi{padding:10px 11px}.card.qi .ql{font-size:11px}.card.qi b{font-size:15px}.card.qi .qs{font-size:10.5px}}
 /* Часы суток по странам: столбик — клики за час, зелёный — час, в который пришли конверсии */
-.hrs{display:flex;flex-direction:column;gap:12px}
-.hrow,.hax{display:grid;grid-template-columns:132px minmax(0,1fr) 132px;gap:12px;align-items:center}
-.hrow .hc{display:flex;align-items:center;gap:7px;min-width:0;font-size:13px}
-.hrow .hc span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hrs{display:flex;flex-direction:column;gap:16px}
+.hrow{display:flex;flex-direction:column;gap:6px;min-width:0}
+.hrow .hhd{display:flex;align-items:baseline;gap:10px;min-width:0}
+.hrow .hc{display:flex;align-items:center;gap:7px;min-width:0;font-size:13.5px;font-weight:600}
+.hrow .hc>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hrow .htm{color:var(--tx2);font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .hbars,.haxi{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:2px}
 .hbars{align-items:end;height:48px}
 .hb{position:relative;height:100%;display:flex;align-items:flex-end;border-radius:3px;background:rgba(255,255,255,.04);cursor:help}
@@ -836,9 +838,11 @@ body{background-image:none!important}
 .hb.pay:after{content:'';position:absolute;left:50%;top:-7px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:#34D399}
 .haxi{font-size:10px;color:var(--tx2);font-variant-numeric:tabular-nums}
 .haxi span{text-align:center}
-.hsum{text-align:right;font-size:11.5px;color:var(--tx2);font-variant-numeric:tabular-nums;line-height:1.5}
-.hsum b{display:block;color:#fff;font-size:14px;font-weight:600}
-@media(max-width:700px){.hrow,.hax{grid-template-columns:98px minmax(0,1fr);row-gap:4px}.hrow .hc{font-size:12px}.hbars{height:40px}.hsum{grid-column:1/-1;text-align:left}.hsum b{display:inline;margin-right:8px;font-size:13px}}
+.hax{margin-bottom:10px}
+.hsum{margin-left:auto;text-align:right;font-size:11.5px;color:var(--tx2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.hsum b{color:#fff;font-size:14px;font-weight:600;margin-right:8px}
+@media(max-width:700px){.hrow .hc{font-size:12.5px}.hrow .htm{font-size:11px}.hbars{height:40px}.hsum b{font-size:13px}}
+@media(max-width:430px){.hrow .hhd{flex-wrap:wrap;row-gap:2px}.hsum{margin-left:0;flex:1 0 100%;text-align:left}}
 .dlt{font-weight:600}.dlt.up{color:#6fdc9c}.dlt.dn{color:#ff9b84}.dlt.nt{color:var(--tx2);font-weight:500}
 #instBody tfoot td{font-weight:600}#instBody tfoot tr.sub td{font-weight:500;color:var(--tx2);border-top:0}
 /* плитки метрик: цифры и плашки масштабируются под ширину карточки */
@@ -1433,17 +1437,19 @@ function renderHours(){
  sub.textContent='Столбик — клики за этот час, зелёным — часы, в которые пришли конверсии. Время местное для каждой страны'+(sel?' · только '+cname(sel):'');
  if(!rows.length){box.innerHTML=`<div class="msg"><p>${sel?'В выбранной стране кликов за период нет':'За период кликов нет'}</p></div>`;return}
  const hh=h=>String(h).padStart(2,'0');
- const ax=`<div class="hax"><span></span><div class="haxi">${Array.from({length:24},(_,h)=>`<span>${h%3===0?hh(h):''}</span>`).join('')}</div><span></span></div>`;
- box.innerHTML='<div class="hrs">'+rows.map(r=>{
+ const ax=`<div class="haxi hax">${Array.from({length:24},(_,h)=>`<span>${h%3===0?hh(h):''}</span>`).join('')}</div>`;
+ const now=r=>{if(!r.local)return 'время кабинета';try{return 'сейчас '+new Intl.DateTimeFormat('ru-RU',{timeZone:r.zone,hour:'2-digit',minute:'2-digit'}).format(new Date())}catch(e){return 'местное время'}};
+ box.innerHTML=ax+'<div class="hrs">'+rows.map(r=>{
   const mx=Math.max(1,...r.hours.map(h=>h.clicks));
   const cells=r.hours.map((h,i)=>{
    const tip=`${hh(i)}:00${r.local?'':' (время кабинета, пояс страны неизвестен)'} · ${fmtI(h.clicks)} ${plural(h.clicks,['клик','клика','кликов'])}`
     +(h.conversions?` · ${fmtI(h.conversions)} ${plural(h.conversions,['конверсия','конверсии','конверсий'])} на ${fmtM(h.amount,2)} $`:' · конверсий нет');
    return `<span class="hb${h.conversions?' pay':''}${h.clicks?'':' z'}" title="${tip}">${h.clicks?`<i style="height:${Math.max(8,Math.round(h.clicks/mx*100))}%"></i>`:''}</span>`}).join('');
   const zn=r.local?r.zone.replace(/_/g,' '):'пояс страны неизвестен, показано время кабинета';
-  return `<div class="hrow"><div class="hc">${flagImg(r.code,18)}<span title="${cname(r.code)} · ${zn}">${cname(r.code)}</span></div>`
-   +`<div class="hbars">${cells}</div>`
-   +`<div class="hsum"><b>${fmtM(r.amount,2)} $</b>${fmtI(r.clicks)} кл. · ${fmtI(r.conversions)} конв.</div></div>`}).join('')+'</div>'+ax;
+  return `<div class="hrow"><div class="hhd"><div class="hc">${flagImg(r.code,18)}<span>${cname(r.code)}</span></div>`
+   +`<div class="htm" title="${zn}">${now(r)}</div>`
+   +`<div class="hsum"><b>${fmtM(r.amount,2)} $</b>${fmtI(r.clicks)} кл. · ${fmtI(r.conversions)} конв.</div></div>`
+   +`<div class="hbars">${cells}</div></div>`}).join('')+'</div>';
 }
 // ---------- Приложения (Firebase / GA4) ----------
 const stInst={data:null,error:null,busy:null,all:false};
