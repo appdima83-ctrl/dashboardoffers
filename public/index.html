@@ -1027,9 +1027,9 @@ function bars(){
   const sum=CL.reduce((a,c)=>a+(c.usd===null?0:c.usd),0),inv=CL.filter(c=>c.invoice).length,held=CL.filter(c=>c.hold).length;
   const ok=CL.filter(c=>c.status==='confirmed'||c.status==='approved').length;
   pay=` · <b>${fmtI(CL.length)} ${plural(CL.length,['конверсия','конверсии','конверсий'])} на ${fmtM(sum,2)} $</b>`
-   +(ok===CL.length?', все подтверждены':`, подтверждено ${ok} из ${CL.length}`)
+   +(ok===CL.length?', все подтверждены и зачислены на баланс LeadCash':`, подтверждено и зачислено ${ok} из ${CL.length}`)
    +(held?`, на удержании ${held}`:'')
-   +(inv===CL.length?', выплачены':inv?`, выплачено ${inv} из ${CL.length}`:', ещё не выплачены — счёт не выставлен');
+   +(inv===CL.length?' · выведены с баланса':inv?` · выведено ${inv} из ${CL.length}`:' · вывод с баланса ещё не запрошен');
  }
  $('#osrc').innerHTML=(st.osrc==='affise'?'Данные из кабинета (Affise), все офферы за период · ▲ — прирост за сегодня':st.osrc==='cabinet'?'Данные из кабинета (снимок таблицы «Офферы», 01–30.09.2026)':'Демо-распределение по офферам')+pay;const k=st.om||'conversions',all=st.offers,grow=k==='clicks'||k==='hosts',tdv=o=>(st.offToday&&st.offToday[o.id]&&st.offToday[o.id][k])||0,base=all.filter(o=>o[k]>0),L=(grow?base.filter(o=>tdv(o)>0):base).sort((a,b)=>b[k]-a[k]),hid=(grow?base:all).length-L.length,mx=Math.max(1e-9,...L.map(o=>o[k])),tt=base.reduce((a,o)=>a+o[k],0)||1;
  donut(L,k,tt);$('#obars').innerHTML=(L.length?`<div class="ohead"><span>Оффер</span><span></span><span title="Тариф оффера за одну конверсию, а не сумма к выплате">Ставка</span><span>${METRIC_LBL[k]}</span></div>`:'')+(L.length?L.map((o,i)=>{const T0=st.offToday&&st.offToday[o.id],tv0=T0?T0[k]:0,td=k==='conversions'&&T0?Math.min(T0.declined||0,tv0):0,tv=tv0-td,hot=tv>0,bad=td>0;return `<div class="orow${hot||bad?' hot':''}${bad&&!hot?' bad':''}"><div class="n"><b>${i+1}</b><span class="tt">${o.title}</span>${flagsHtml(o)}${appsHtml(o)}${hot?`<span class="up" title="${upTitle(k,tv)}">▲ +${k==='amount'?fmtM(tv,2)+' '+st.cur:fmtI(tv)}</span>`:''}${bad?`<span class="up bad" title="Отклонено сегодня: ${td}">✕ +${fmtI(td)}</span>`:''}</div><div class="otr"><div class="ofill" style="width:${o[k]/mx*100}%;opacity:${hot?1:(1-i/Math.max(L.length,1)*.55).toFixed(2)}"></div></div>${payHtml(o)}<div class="val">${k==='amount'?fmtM(o[k])+' '+st.cur:fmtI(o[k])}<small>${(o[k]/tt*100).toFixed(1).replace('.',',')}% от всех</small></div>${convHtml(o)}</div>`}).join(''):`<div class="msg"><p>${grow?'Сегодня прироста по офферам нет':'Нет офферов со значениями за период'}</p></div>`)+(hid&&L.length?`<div style="color:var(--tx2);font-size:12px;margin-top:6px">${grow?'Без прироста за сегодня скрыто офферов':'Скрыто офферов без значений'}: ${hid}</div>`:'')}
@@ -1133,12 +1133,14 @@ function convHtml(o){
  const one=Object.keys(m).length===1,key=one?Object.keys(m)[0]:'';
  const stx=one?`<span class="${CSTC[key]||''}">${CSTN[key]||key}</span>`
   :Object.entries(m).map(([q,v])=>`<span class="${CSTC[q]||''}">${CSTN[q]||q}: ${v}</span>`).join(', ');
- const inv=L.filter(c=>c.invoice),held=L.filter(c=>c.hold);
- const pay=inv.length===L.length?`<span class="ok">выплачено</span> <i>(счёт ${[...new Set(inv.map(c=>c.invoice))].join(', ')})</i>`
-  :inv.length?`<span class="wait">выплачено ${inv.length} из ${L.length}</span>`
-  :held.length?`<span class="wait">удержание до ${dm2(held[0].hold.slice(0,10))}</span>`
-  :'<span class="wait">выплата не запрошена</span>';
- const tip=L.map(c=>`${dm(c.at.slice(0,10))} ${c.at.slice(11,16)} — ${fmtM(c.revenue,2)} ${c.currency}${c.currency!=='USD'&&c.usd!==null?' ('+fmtM(c.usd,2)+' $)':''} · ${CSTN[c.status]||c.status} · ${c.invoice?'счёт '+c.invoice:'счёт не выставлен'}${c.sub1?' · '+srcName(c.sub1):''}`).join('\n');
+ const inv=L.filter(c=>c.invoice),held=L.filter(c=>c.hold),cre=L.filter(c=>CSTC[c.status]==='ok'&&!c.hold&&!c.invoice);
+ const pay=inv.length===L.length?`<span class="ok">выведено с баланса</span> <i>(счёт ${[...new Set(inv.map(c=>c.invoice))].join(', ')})</i>`
+  :inv.length?`<span class="ok">выведено ${inv.length} из ${L.length}</span>`
+  :held.length?`<span class="wait">на удержании до ${dm2(held[0].hold.slice(0,10))}</span>`
+  :cre.length===L.length?'<span class="ok">зачислено на баланс LeadCash</span>'
+  :cre.length?`<span class="wait">зачислено ${cre.length} из ${L.length}</span>`
+  :'<span class="wait">на баланс ещё не зачислено</span>';
+ const tip=L.map(c=>`${dm(c.at.slice(0,10))} ${c.at.slice(11,16)} — ${fmtM(c.revenue,2)} ${c.currency}${c.currency!=='USD'&&c.usd!==null?' ('+fmtM(c.usd,2)+' $)':''} · ${CSTN[c.status]||c.status} · ${c.invoice?'выведено, счёт '+c.invoice:c.hold?'на удержании до '+dm(c.hold.slice(0,10)):CSTC[c.status]==='ok'?'зачислено на баланс, вывод не запрошен':'на баланс не зачислено'}${c.sub1?' · '+srcName(c.sub1):''}`).join('\n');
  return `<div class="ocv" title="${tip.replace(/"/g,'&quot;')}"><i>Заработано</i>${d.slice(0,3).map(x=>dm2(x)).join(', ')}${d.length>3?` <i>и ещё ${d.length-3}</i>`:''}<i>·</i>${fmtM(sum,2)} $<i>·</i>${stx}<i>·</i>${pay}</div>`}
 const RATEL='<span class="pl" title="Сколько оффер платит за одну конверсию. Это тариф, а не сумма к выплате">Ставка</span>';
 function payHtml(o){
