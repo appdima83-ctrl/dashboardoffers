@@ -803,7 +803,9 @@ body{background-image:none!important}
 #cards>.card:not(.d){background:radial-gradient(ellipse 95% 130% at 0% 0%,rgba(165,105,68,.40) 0%,rgba(120,75,48,.16) 45%,transparent 75%),radial-gradient(ellipse 60% 90% at 100% 0%,rgba(110,66,38,.18),transparent 70%),linear-gradient(180deg,#150e09 0%,#0b0705 55%,#050302 100%)!important}
 #cards>.card:not(.d)::before{display:none!important}
 /* плашки прироста за день на верхних карточках */
-#cards .vr{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0}
+/* Значок переносится под число, когда карточка узкая (на телефоне их две в ряд) */
+#cards .vr{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0;flex-wrap:wrap;row-gap:6px}
+#cards .kg,#qrow .kg{max-width:100%}
 #cards .kg,#qrow .kg{flex:none;font-size:13px;font-weight:600;color:#6fdc9c;background:rgba(46,125,75,.22);border-radius:8px;padding:3px 9px;line-height:1.2;white-space:nowrap;cursor:help}
 #cards .kg.kdn,#qrow .kg.kdn{color:#ff9b84;background:rgba(150,52,30,.26)}
 #cards .kg.knt,#qrow .kg.knt{color:var(--tx2);background:rgba(255,255,255,.07);font-weight:500}
