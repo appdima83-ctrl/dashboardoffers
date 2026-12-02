@@ -811,12 +811,17 @@ body{background-image:none!important}
 #cards .kg.knt,#qrow .kg.knt{color:var(--tx2);background:rgba(255,255,255,.07);font-weight:500}
 #cards .s .td{color:var(--tx2);opacity:.9}
 /* Качество трафика: показатели-отношения, которые объясняют, почему изменился заработок */
-.qrow{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin-top:16px}
+.qrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:16px}
+/* `.card:first-child{grid-column:1/-1}` задан для карточек наверху без привязки к #cards
+   и растягивал первую плитку на всю строку — отменяем для полосы качества */
+.qrow>.card{grid-column:auto!important}
 .qrow:empty{display:none}
 .card.qi{padding:14px 18px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
 .card.qi .ql{color:var(--tx2);font-size:12.5px;font-weight:500;flex:1 0 100%;margin-bottom:4px}
 .card.qi b{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;color:#fff}
 .card.qi .qs{flex:1 0 100%;color:var(--tx2);font-size:12px;opacity:.85;margin-top:4px}
+@media(max-width:700px){.qrow{gap:10px;margin-top:12px}.card.qi{padding:12px 13px}.card.qi .ql{font-size:11.5px}.card.qi b{font-size:17px}.card.qi .qs{font-size:11px}}
+@media(max-width:420px){.qrow{gap:8px}.card.qi{padding:10px 11px}.card.qi .ql{font-size:11px}.card.qi b{font-size:15px}.card.qi .qs{font-size:10.5px}}
 .dlt{font-weight:600}.dlt.up{color:#6fdc9c}.dlt.dn{color:#ff9b84}.dlt.nt{color:var(--tx2);font-weight:500}
 #instBody tfoot td{font-weight:600}#instBody tfoot tr.sub td{font-weight:500;color:var(--tx2);border-top:0}
 /* плитки метрик: цифры и плашки масштабируются под ширину карточки */
@@ -945,7 +950,7 @@ function render(){
  const kg=k=>{
   const p=st.prev;
   if(!p)return '';
-  if(!p.available)return `<span class="kg knt" title="${p.reason==='start'?'Сравнивать не с чем: период начинается '+dm(p.start||'')+' — это начало статистики, раньше данных по приложениям нет. Выберите период покороче (например, последние 3 дня), и появится сравнение с предыдущими 3 днями':'Не удалось получить данные прошлого периода'}">${p.reason==='start'?'нет сравнения':'сравнение недоступно'}</span>`;
+  if(!p.available)return `<span class="kg knt" title="${p.reason==='start'?'Сравнивать не с чем: период начинается '+dm(p.start||'')+' — это начало статистики, раньше данных по приложениям нет. Выберите период покороче (например, последние 3 дня), и появится сравнение с предыдущими 3 днями':'Не удалось получить данные прошлого периода'}">…</span>`;
   const un=k==='amount'?' '+st.cur:'',f=v=>k==='amount'?fmtM(v,2)+un:fmtI(v);
   const cur=+T[k]||0,prv=+p[k]||0,a=cur/(p.curDays||1),b=prv/(p.days||1);
   const tip=[`Сейчас: ${f(cur)} за ${p.curDays} дн. (${dm2(st.rows[0]&&st.rows[0].date)}–${dm2(st.rows[st.rows.length-1]&&st.rows[st.rows.length-1].date)})`,
@@ -973,11 +978,11 @@ function render(){
  const rt=(a,b)=>b?a/b:null;
  const qTile=(label,sub,cur,prv,f,tip)=>{
   const p=st.prev;let badge='';
-  if(p&&!p.available)badge=`<span class="kg knt" title="${p.reason==='start'?'Сравнивать не с чем: период начинается '+dm(p.start||'')+' — это начало статистики':'Не удалось получить данные прошлого периода'}">нет сравнения</span>`;
+  if(p&&!p.available)badge=`<span class="kg knt" title="${p.reason==='start'?'Сравнивать не с чем: период начинается '+dm(p.start||'')+' — это начало статистики':'Не удалось получить данные прошлого периода'}">…</span>`;
   else if(p&&cur!==null&&prv!==null&&prv!==0){
    const d=(cur/prv-1)*100,z=Math.abs(d)<0.5;
    badge=`<span class="kg${z?' knt':d<0?' kdn':''}" title="Прошлый период ${dm2(p.from)}–${dm2(p.to)}: ${f(prv)}">${z?'без изменений':(d>0?'↑ +':'↓ ')+pct(Math.abs(d))+' %'}</span>`;
-  } else if(p&&p.available)badge=`<span class="kg knt" title="В прошлом периоде нечего делить: ${dm2(p.from)}–${dm2(p.to)}">нет сравнения</span>`;
+  } else if(p&&p.available)badge=`<span class="kg knt" title="В прошлом периоде нечего делить: ${dm2(p.from)}–${dm2(p.to)}">…</span>`;
   return `<div class="card qi"><span class="ql" title="${tip}">${label}</span><b>${cur===null?'—':f(cur)}</b>${badge}<span class="qs">${sub}</span></div>`};
  const P=st.prev&&st.prev.available?st.prev:null,m4=v=>fmtM(v,4)+' '+st.cur,p1=v=>fmtM(v,1)+' %',n2=v=>fmtM(v,2);
  $('#qrow').innerHTML=
@@ -1428,7 +1433,7 @@ function renderInstalls(){
  const P=stInst.data.prev,clicksOf=a=>{const x=(stApps.bySrc||[]).find(y=>y.sub1===a.key);return x?+x.clicks||0:null};
  const dl=(cur,prv)=>{
   if(!P)return '<span class="dlt nt">—</span>';
-  if(!P.available)return `<span class="dlt nt" title="${P.reason==='start'?'Сравнивать не с чем: период начинается '+dm(P.start||'')+' — это начало статистики':'Не удалось получить прошлый период'}">нет сравнения</span>`;
+  if(!P.available)return `<span class="dlt nt" title="${P.reason==='start'?'Сравнивать не с чем: период начинается '+dm(P.start||'')+' — это начало статистики':'Не удалось получить прошлый период'}">…</span>`;
   const a=cur/(P.curDays||1),b=prv/(P.days||1);
   if(!b)return `<span class="dlt nt" title="Прошлый период ${dm2(P.from)}–${dm2(P.to)}: 0">${a?'было 0':'—'}</span>`;
   const d=(a/b-1)*100,z=Math.abs(d)<0.5;
