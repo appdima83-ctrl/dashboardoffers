@@ -180,6 +180,17 @@ async function appInstalls(from, to) {
   }, 60000);
 }
 
+// Прошлый период такой же длины — для сравнения на карточках. До START данных по приложениям нет
+// (в аккаунте лежит чужой тестовый трафик за сентябрь–октябрь), поэтому окно обрезается снизу по START,
+// а если от него ничего не остаётся — сравнивать не с чем.
+const shiftDay = (d, k) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + k); return x.toISOString().slice(0, 10); };
+function prevRange(from, to) {
+  const curDays = days(from, to).length, pTo = shiftDay(from, -1), pFull = shiftDay(pTo, -(curDays - 1));
+  if (pTo < START) return { available: false, reason: 'start', start: START, curDays };
+  const pFrom = pFull < START ? START : pFull, pDays = days(pFrom, pTo).length;
+  return { available: true, from: pFrom, to: pTo, days: pDays, curDays, partial: pDays < curDays };
+}
+
 async function affise(from, to, q) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from || '') || !/^\d{4}-\d{2}-\d{2}$/.test(to || '')) throw Object.assign(new Error('Некорректные даты'), { code: 'bad_request' });
   from = fromFloor(from);
@@ -194,13 +205,21 @@ async function affise(from, to, q) {
     .then(st => { const m = {}; for (const x of st) { if (!x.slice.offer || skipC(x.slice.country)) continue; const id = String(x.slice.offer.id); m[id] = addS(m[id] || ZERO, norm(x)); } return m; }).catch(() => null);
   const data = await cached(['s', from, to, offer, cty].join('|'), async () => {
     const dayBase = [...(offer && offer !== 'all' ? [...base, ['filter[offer]', offer]] : base), ['slice[]', 'year'], ['slice[]', 'month'], ['slice[]', 'day']];
-    const [daily, byOff, byCountry, byCO, byDay] = await Promise.all([
+    const pv = prevRange(from, to);
+    const [daily, byOff, byCountry, byCO, byDay, byPrev] = await Promise.all([
       allPages(EXCL.size ? '/3.0/stats/custom' : '/3.0/stats/getbydate', [...(offer && offer !== 'all' ? [...base, ['filter[offer]', offer]] : base), ...(EXCL.size ? [['slice[]', 'year'], ['slice[]', 'month'], ['slice[]', 'day'], ['slice[]', 'country']] : [])]),
       allPages('/3.0/stats/custom', [...base, ['slice[]', 'offer']]),
       allPages('/3.0/stats/custom', [...base, ['slice[]', 'country']]).catch(() => []),
       allPages('/3.0/stats/custom', [...base, ['slice[]', 'country'], ['slice[]', 'offer']]).catch(() => []),
       allPages('/3.0/stats/custom', [...dayBase, ['slice[]', 'country'], ['slice[]', 'sub1']]).catch(() => []),
+      pv.available ? allPages('/3.0/stats/custom', [['filter[date_from]', pv.from], ['filter[date_to]', pv.to], ['timezone', TZ], ...(cty ? [['filter[country]', cty]] : []), ...(offer && offer !== 'all' ? [['filter[offer]', offer]] : []), ['slice[]', 'country']]).catch(() => null) : null,
     ]);
+    // Итоги прошлого периода: суммируем по странам, исключённые пропускаем — как и в текущем периоде
+    let prev = { ...pv };
+    if (pv.available) {
+      if (!byPrev) prev = { available: false, reason: 'error', curDays: pv.curDays };
+      else { let a = ZERO; for (const x of byPrev) { if (skipC(x.slice.country)) continue; a = addS(a, norm(x)); } prev = { ...pv, ...a }; }
+    }
     // Приложения и страны по дням: для колонки со значками в таблице
     const sp = srcApps(), mixA = {}, mixC = {};
     for (const s of byDay) {
@@ -228,7 +247,7 @@ async function affise(from, to, q) {
     for (const x of byCO) { const c = String(x.slice.country || '').toUpperCase(), n = norm(x); if (!c || !x.slice.offer || !(n.hosts || n.clicks)) continue; (inner[c] ||= []).push({ id: String(x.slice.offer.id), title: cl(x.slice.offer.title), hosts: n.hosts, clicks: n.clicks }); }
     const geo = byCountry.map(x => ({ code: String(x.slice.country || '').toUpperCase(), ...norm(x) })).filter(g => /^[A-Z]{2}$/.test(g.code) && !skipC(g.code) && (g.hosts || g.clicks))
       .sort((a, b) => b.hosts - a.hosts || b.clicks - a.clicks).map(g => ({ ...g, offers: (inner[g.code] || []).sort((a, b) => b.hosts - a.hosts || b.clicks - a.clicks).slice(0, 4) }));
-    return { demo: false, currency: 'USD', rows, offers, geo, offersSource: 'affise', updatedAt: new Date().toISOString() };
+    return { demo: false, currency: 'USD', rows, offers, geo, prev, offersSource: 'affise', updatedAt: new Date().toISOString() };
   });
   const cat = await catP, rates = await ratesP;
   // Скрытые офферы (названия или ID через запятую, регистр не важен). HIDE_OFFERS= пусто — показывать все.

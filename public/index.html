@@ -794,7 +794,10 @@ body{background-image:none!important}
 #cards>.card:not(.d)::before{display:none!important}
 /* плашки прироста за день на верхних карточках */
 #cards .vr{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0}
-#cards .kg{flex:none;font-size:13px;font-weight:600;color:#6fdc9c;background:rgba(46,125,75,.22);border-radius:8px;padding:3px 9px;line-height:1.2;white-space:nowrap}
+#cards .kg{flex:none;font-size:13px;font-weight:600;color:#6fdc9c;background:rgba(46,125,75,.22);border-radius:8px;padding:3px 9px;line-height:1.2;white-space:nowrap;cursor:help}
+#cards .kg.kdn{color:#ff9b84;background:rgba(150,52,30,.26)}
+#cards .kg.knt{color:var(--tx2);background:rgba(255,255,255,.07);font-weight:500}
+#cards .s .td{color:var(--tx2);opacity:.9}
 /* плитки метрик: цифры и плашки масштабируются под ширину карточки */
 #srcBody .srcc{container-type:inline-size}
 #srcBody .srck{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -859,6 +862,9 @@ const fmtI=n=>Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g,' ');
 const fmtM=(n,d=4)=>{const [a,b]=n.toFixed(d).split('.');return a.replace(/\B(?=(\d{3})+(?!\d))/g,' ')+','+b};
 const pad=n=>String(n).padStart(2,'0'),ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const dm=s=>s.split('-').reverse().join('.');
+const dm2=s=>(s||'').split('-').reverse().slice(0,2).join('.'); // 24.11 — для подписей, где год лишний
+const pct=v=>Math.abs(v)<10?v.toFixed(1).replace('.',',').replace(/,0$/,''):String(Math.round(v));
+const dayBefore=s=>{if(!s)return '';const d=new Date(s+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10)};
 let START='2026-11-24'; // приложения опубликованы 24.11.2026, раньше — тестовый трафик; сервер отдаёт эту дату в /api/config
 function quick(q){const t=new Date(),d=new Date(t);let f=t,e=t;
  if(q==='7'){d.setDate(d.getDate()-6);f=d}
@@ -879,7 +885,7 @@ async function load(){lastLoad=Date.now();
  try{
   const {r,j}=await api('/api/stats',p,ctl.signal);
   if(!r.ok)throw Object.assign(new Error(j.message),{code:j.error});
-  if(!st.rows||st.rows.length!==j.rows.length)st.page=1;st.rows=j.rows;st.geo=j.geo||null;fillCty((j.geo||[]).map(g=>g.code));st.balance=j.balance;st.offToday=j.offersToday||null;st.today=j.today;st.offers=j.offers||[];st.osrc=j.offersSource;st.error=null;st.stale=false;$('#demo').hidden=!j.demo;
+  if(!st.rows||st.rows.length!==j.rows.length)st.page=1;st.rows=j.rows;st.prev=j.prev||null;st.geo=j.geo||null;fillCty((j.geo||[]).map(g=>g.code));st.balance=j.balance;st.offToday=j.offersToday||null;st.today=j.today;st.offers=j.offers||[];st.osrc=j.offersSource;st.error=null;st.stale=false;$('#demo').hidden=!j.demo;
   const t=new Date(j.updatedAt);$('#upd').textContent='Обновлено: '+t.toLocaleTimeString('ru-RU');$('#sync').textContent=t.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});$('#upd').className='upd';
  }catch(e){if(e.name==='AbortError')return;st.error=e;if(st.rows){st.stale=true;$('#upd').textContent='Данные не обновлены';$('#upd').className='upd stale'}}
  render();loadAppMap();loadInstalls();
@@ -911,12 +917,35 @@ function render(){
  if(!st.rows){b.style.display='none';for(const id of['#cards','#chartbox','#tbl'])$(id).innerHTML=id==='#cards'?'':'';$('#cards').innerHTML='';$('#chartbox').innerHTML=errBox();$('#tbl').innerHTML='';$('#obars').innerHTML='';$('#donut').innerHTML='';return}
  b.style.display=st.stale?'block':'none';if(st.stale)b.textContent='Не удалось обновить данные — показаны предыдущие значения.';
  const T=tot(st.rows);
-  const tr=(st.rows||[]).find(r=>r.date===st.today)||{},kg=k=>{const v=+tr[k]||0;return `<span class="kg" title="Прирост за сегодня">↑ +${k==='amount'?fmtM(v,2)+' '+st.cur:fmtI(v)}</span>`};
+ const hasToday=(st.rows||[]).some(r=>r.date===st.today),tr=(st.rows||[]).find(r=>r.date===st.today)||{};
+ // Динамика = текущий период против предыдущего такой же длины. Сравниваем среднее за день:
+ // для равных окон это то же самое, что сравнить суммы, а для обрезанного снизу окна — единственный честный способ.
+ const kg=k=>{
+  const p=st.prev;
+  if(!p)return '';
+  if(!p.available)return `<span class="kg knt" title="${p.reason==='start'?'Сравнивать не с чем: период начинается '+dm(p.start||'')+' — это начало статистики, раньше данных по приложениям нет. Выберите период покороче (например, последние 3 дня), и появится сравнение с предыдущими 3 днями':'Не удалось получить данные прошлого периода'}">${p.reason==='start'?'нет сравнения':'сравнение недоступно'}</span>`;
+  const un=k==='amount'?' '+st.cur:'',f=v=>k==='amount'?fmtM(v,2)+un:fmtI(v);
+  const cur=+T[k]||0,prv=+p[k]||0,a=cur/(p.curDays||1),b=prv/(p.days||1);
+  const tip=[`Сейчас: ${f(cur)} за ${p.curDays} дн. (${dm2(st.rows[0]&&st.rows[0].date)}–${dm2(st.rows[st.rows.length-1]&&st.rows[st.rows.length-1].date)})`,
+   `Прошлый период: ${f(prv)} за ${p.days} дн. (${dm2(p.from)}–${dm2(p.to)})`,
+   p.partial?`В прошлом периоде есть только ${p.days} дн. из ${p.curDays} — сравниваем среднее за день`:'Сравниваем среднее за день',
+   hasToday?'Сегодняшний день ещё не закончен':''].filter(Boolean).join(' · ');
+  if(!b)return `<span class="kg knt" title="${tip}">${a?'было 0':'нет данных'}</span>`;
+  const d=(a/b-1)*100,z=Math.abs(d)<0.5;
+  return `<span class="kg${z?' knt':d<0?' kdn':''}" title="${tip}">${z?'без изменений':(d>0?'↑ +':'↓ ')+pct(Math.abs(d))+' %'}</span>`};
+ // «Сегодня» — отдельной строкой и без стрелки: это часть числа выше, а не его изменение.
+ // Рядом вчерашний день, чтобы дневная динамика читалась сразу, без процентов от неполного дня.
+ const yr=(st.rows||[]).find(r=>r.date===dayBefore(st.today||''));
+ const td=k=>{
+  if(!st.today)return '';
+  if(!hasToday)return ` · <span class="td" title="Выбранный период заканчивается раньше сегодняшнего дня">сегодня (${dm2(st.today)}) не входит в период</span>`;
+  const f=v=>k==='amount'?fmtM(+v||0,2)+' '+st.cur:fmtI(+v||0);
+  return ` · <span class="td" title="Сегодня уже учтено в числе выше, день ещё не закончен${yr?'. Вчера — полный день для сравнения':''}">сегодня ${f(tr[k])}${yr?', вчера '+f(yr[k]):''}</span>`};
  $('#cards').innerHTML=`
- <div class="card c"><div class="l">Хосты</div><div class="vr"><div class="v" title="Сумма дневных уникальных посетителей">${fmtI(T.hosts)}</div>${kg('hosts')}</div><div class="s">Уникальные по дням</div></div>
- <div class="card c"><div class="l">Клики</div><div class="vr"><div class="v">${fmtI(T.clicks)}</div>${kg('clicks')}</div><div class="s">Всего за период</div></div>
- <div class="card a"><div class="l">Кол-во офферов</div><div class="vr"><div class="v">${fmtI(T.conversions)}</div>${kg('conversions')}</div><div class="s">Конверсии за период</div></div>
- <div class="card b"><div class="l">Заработано</div><div class="vr"><div class="v" title="Точное значение: ${fmtM(T.amount)} ${st.cur}. Все валюты уже в долларах: Affise пересчитывает выплаты по курсу на день конверсии, как «Итого» в кабинете.">${fmtM(T.amount,2)} ${st.cur}</div>${kg('amount')}</div><div class="s">Финансы → Итого</div></div>`;
+ <div class="card c"><div class="l">Хосты</div><div class="vr"><div class="v" title="Сумма дневных уникальных посетителей">${fmtI(T.hosts)}</div>${kg('hosts')}</div><div class="s">Уникальные по дням${td('hosts')}</div></div>
+ <div class="card c"><div class="l">Клики</div><div class="vr"><div class="v">${fmtI(T.clicks)}</div>${kg('clicks')}</div><div class="s">Всего за период${td('clicks')}</div></div>
+ <div class="card a"><div class="l">Кол-во офферов</div><div class="vr"><div class="v">${fmtI(T.conversions)}</div>${kg('conversions')}</div><div class="s">Конверсии за период${td('conversions')}</div></div>
+ <div class="card b"><div class="l">Заработано</div><div class="vr"><div class="v" title="Точное значение: ${fmtM(T.amount)} ${st.cur}. Все валюты уже в долларах: Affise пересчитывает выплаты по курсу на день конверсии, как «Итого» в кабинете.">${fmtM(T.amount,2)} ${st.cur}</div>${kg('amount')}</div><div class="s">Финансы → Итого${td('amount')}</div></div>`;
  if(!st.rows.length||(T.hosts+T.clicks+T.conversions===0&&false)){}
  chart();geoRender();table(T);bars();balWidget();countUp();
 }
