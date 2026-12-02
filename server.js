@@ -184,10 +184,10 @@ async function appInstalls(from, to) {
 // (в аккаунте лежит чужой тестовый трафик за сентябрь–октябрь), поэтому окно обрезается снизу по START,
 // а если от него ничего не остаётся — сравнивать не с чем.
 const shiftDay = (d, k) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + k); return x.toISOString().slice(0, 10); };
-function prevRange(from, to) {
+function prevRange(from, to, start = START) {
   const curDays = days(from, to).length, pTo = shiftDay(from, -1), pFull = shiftDay(pTo, -(curDays - 1));
-  if (pTo < START) return { available: false, reason: 'start', start: START, curDays };
-  const pFrom = pFull < START ? START : pFull, pDays = days(pFrom, pTo).length;
+  if (pTo < start) return { available: false, reason: 'start', start, curDays };
+  const pFrom = pFull < start ? start : pFull, pDays = days(pFrom, pTo).length;
   return { available: true, from: pFrom, to: pTo, days: pDays, curDays, partial: pDays < curDays };
 }
 
@@ -333,7 +333,17 @@ http.createServer(async (req, res) => {
   if (u.pathname === '/api/installs') {
     const from = u.searchParams.get('from'), to = u.searchParams.get('to');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(from || '') || !/^\d{4}-\d{2}-\d{2}$/.test(to || '')) return send(res, 400, { error: 'bad_request', message: 'Некорректные даты' });
-    try { return send(res, 200, await appInstalls(instFloor(from), to)); }
+    try {
+      const f = instFloor(from), pv = prevRange(f, to, INSTALLS_START);
+      const cur = await appInstalls(f, to);
+      let prev = { ...pv };
+      if (pv.available) {
+        // Скачивания прошлого периода — только итоги по приложениям, страны там не нужны
+        try { const p = await appInstalls(pv.from, pv.to); prev = { ...pv, apps: Object.fromEntries(p.apps.map(a => [a.key, (a.countries || []).reduce((q, c) => q + c.installs, 0)])) }; }
+        catch { prev = { available: false, reason: 'error', curDays: pv.curDays }; }
+      }
+      return send(res, 200, { ...cur, prev });
+    }
     catch (e) { return send(res, 502, { error: e.code || 'upstream', message: e.message }); }
   }
   if (u.pathname === '/api/stats') {
