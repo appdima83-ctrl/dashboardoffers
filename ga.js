@@ -79,13 +79,16 @@ const isoDate = s => `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
 
 async function report(propertyId, days, app) {
   const range = [{ startDate: days - 1 + 'daysAgo', endDate: 'today' }];
-  const [act, ver, cty, evt, rt, rtc, ctyT, evtT] = await Promise.all([
+  const [act, ver, cty, evt, rt, rtc, rtT, ctyT, evtT] = await Promise.all([
     gpost(propertyId, 'runReport', { dateRanges: range, dimensions: [{ name: 'date' }], metrics: [{ name: 'active1DayUsers' }, { name: 'active7DayUsers' }, { name: 'active28DayUsers' }], orderBys: [{ dimension: { dimensionName: 'date' } }], limit: 400 }, app),
     gpost(propertyId, 'runReport', { dateRanges: range, dimensions: [{ name: 'date' }, { name: 'appVersion' }], metrics: [{ name: 'activeUsers' }], orderBys: [{ dimension: { dimensionName: 'date' } }], limit: 10000 }, app),
     gpost(propertyId, 'runReport', { dateRanges: range, dimensions: [{ name: 'country' }], metrics: [{ name: 'activeUsers' }], orderBys: [{ metric: { metricName: 'activeUsers' }, desc: true }], limit: 15 }, app),
     gpost(propertyId, 'runReport', { dateRanges: range, dimensions: [{ name: 'eventName' }], metrics: [{ name: 'eventCount' }], orderBys: [{ metric: { metricName: 'eventCount' }, desc: true }], limit: 15 }, app),
     gpost(propertyId, 'runRealtimeReport', { dimensions: [{ name: 'minutesAgo' }], metrics: [{ name: 'activeUsers' }], limit: 40 }, app),
     gpost(propertyId, 'runRealtimeReport', { dimensions: [{ name: 'country' }], metrics: [{ name: 'activeUsers' }], orderBys: [{ metric: { metricName: 'activeUsers' }, desc: true }], limit: 5 }, app),
+    // Всего активных за 30 минут — отдельным запросом без разрезов: сумма по минутам считала бы
+    // одного человека столько раз, сколько минут он был в приложении
+    gpost(propertyId, 'runRealtimeReport', { metrics: [{ name: 'activeUsers' }] }, app).catch(() => ({})),
     // прирост за сегодня (текущие сутки в часовом поясе свойства GA)
     gpost(propertyId, 'runReport', { dateRanges: [{ startDate: 'today', endDate: 'today' }], dimensions: [{ name: 'country' }], metrics: [{ name: 'activeUsers' }], limit: 250 }, app).catch(() => ({})),
     gpost(propertyId, 'runReport', { dateRanges: [{ startDate: 'today', endDate: 'today' }], dimensions: [{ name: 'eventName' }], metrics: [{ name: 'eventCount' }], limit: 250 }, app).catch(() => ({})),
@@ -98,7 +101,9 @@ async function report(propertyId, days, app) {
   const vmap = {}; for (const r of vr) (vmap[r.d[1]] ||= {})[isoDate(r.d[0])] = r.m[0];
   const versions = { dates, series: top.map(v => ({ name: v, values: dates.map(d => vmap[v][d] || 0) })) };
   const perMin = Array(30).fill(0); for (const r of rows(rt)) { const i = Number(r.d[0]); if (i >= 0 && i < 30) perMin[i] = r.m[0]; }
-  const realtime = { total: rows(rt).reduce((a, r) => a + r.m[0], 0), perMinute: perMin, countries: rows(rtc).map(r => ({ name: r.d[0], value: r.m[0] })) };
+  const rtCty = rows(rtc).map(r => ({ name: r.d[0], value: r.m[0] }));
+  const rtAll = Number((((rtT.rows || [])[0] || {}).metricValues || [])[0] ? rtT.rows[0].metricValues[0].value : NaN);
+  const realtime = { total: Number.isFinite(rtAll) ? rtAll : (rtCty.reduce((a, c) => a + c.value, 0) || Math.max(0, ...perMin)), perMinute: perMin, countries: rtCty };
   return { demo: false, days, activity, realtime, versions, countries: rows(cty).map(r => ({ name: r.d[0], value: r.m[0] })), events: rows(evt).map(r => ({ name: r.d[0], value: r.m[0] })), countriesToday: Object.fromEntries(rows(ctyT).map(r => [r.d[0], r.m[0]])), eventsToday: Object.fromEntries(rows(evtT).map(r => [r.d[0], r.m[0]])), updatedAt: new Date().toISOString() };
 }
 
