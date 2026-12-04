@@ -843,6 +843,20 @@ body{background-image:none!important}
 .hsum b{color:#fff;font-size:14px;font-weight:600;margin-right:8px}
 @media(max-width:700px){.hrow .hc{font-size:12.5px}.hrow .htm{font-size:11px}.hbars{height:40px}.hsum b{font-size:13px}}
 @media(max-width:430px){.hrow .hhd{flex-wrap:wrap;row-gap:2px}.hsum{margin-left:0;flex:1 0 100%;text-align:left}}
+/* Модели выплат: три строки по суффиксу в названии оффера (CPL/CPQL, CPS, Revshare) */
+.pmd{display:flex;flex-direction:column;gap:10px}
+.pmr{display:grid;grid-template-columns:minmax(0,1.7fr) repeat(4,minmax(62px,.55fr));gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.02)}
+.pmr .pml b{display:block;font-size:14px;font-weight:600}
+.pmr .pml em{font-style:normal;color:var(--tx2);font-weight:500}
+.pmr .pml span{display:block;color:var(--tx2);font-size:11.5px;line-height:1.45;margin-top:3px}
+.pmb{height:4px;border-radius:3px;background:rgba(255,255,255,.07);margin-top:8px;overflow:hidden}
+.pmb i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,#FFA05C,#E0680C)}
+.pmr.pay .pmb i{background:linear-gradient(90deg,#5ee7b5,#1c9d78)}
+.pmv{text-align:right;min-width:0}
+.pmv i{display:block;font-style:normal;color:var(--tx2);font-size:11px;margin-bottom:3px;white-space:nowrap}
+.pmv b{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
+.pmv.zr b{color:var(--tx2);font-weight:500}
+@media(max-width:700px){.pmr{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:12px;padding:12px}.pmr .pml{grid-column:1/-1}.pmv{text-align:left}.pmv b{font-size:15px}.pmv i{font-size:10.5px}}
 .dlt{font-weight:600}.dlt.up{color:#6fdc9c}.dlt.dn{color:#ff9b84}.dlt.nt{color:var(--tx2);font-weight:500}
 #instBody tfoot td{font-weight:600}#instBody tfoot tr.sub td{font-weight:500;color:var(--tx2);border-top:0}
 .shl{display:none}
@@ -905,6 +919,7 @@ body{background-image:none!important}
 <div class="panel"><div class="tabs"><h2 style="margin:0 12px 0 0;align-self:center">Офферы по результату</h2><div id="omodes" style="display:flex;gap:6px"><button data-o="conversions" class="on">Конверсии</button><button data-o="amount">Сумма</button><button data-o="clicks">Клики</button><button data-o="hosts">Хосты</button></div></div><div id="osrc" style="color:var(--tx2);font-size:12px;margin:-4px 0 6px"></div><div id="obars"></div></div>
 <div class="panel w" id="geoPanel"><h2>Трафик по странам</h2><div class="geolist" id="geoList"></div></div>
 </div>
+<div class="panel" id="pmdPanel"><h2>Как платят за эти клики</h2><div id="pmdSub" style="color:var(--tx2);font-size:12px;margin:-4px 0 12px"></div><div id="pmdBody"></div></div>
 <div class="panel" id="hrsPanel"><h2>Когда клики приносят деньги</h2><div id="hrsSub" style="color:var(--tx2);font-size:12px;margin:-4px 0 12px"></div><div id="hrsBody"></div></div>
 <div class="panel" id="instPanel"><h2>Установки приложений</h2><div id="instSrc" style="color:var(--tx2);font-size:12px;margin:-4px 0 10px"></div><div id="instBody"></div></div>
 <div class="panel tblwrap" id="tbl"></div>
@@ -977,7 +992,7 @@ function errBox(){const e=st.error,k=e.code;const t=k==='no_key'?['Не зада
  return `<div class="msg"><h3>${t[0]}</h3><p>${t[1]}</p><button class="primary" onclick="load()">Повторить</button></div>`}
 function render(){
  const b=$('#banner');
- if(!st.rows){b.style.display='none';for(const id of['#cards','#chartbox','#tbl'])$(id).innerHTML=id==='#cards'?'':'';$('#cards').innerHTML='';$('#qrow').innerHTML='';$('#chartbox').innerHTML=errBox();$('#tbl').innerHTML='';$('#obars').innerHTML='';$('#donut').innerHTML='';return}
+ if(!st.rows){b.style.display='none';for(const id of['#cards','#chartbox','#tbl'])$(id).innerHTML=id==='#cards'?'':'';$('#cards').innerHTML='';$('#qrow').innerHTML='';$('#chartbox').innerHTML=errBox();$('#tbl').innerHTML='';$('#obars').innerHTML='';$('#pmdBody').innerHTML='';$('#donut').innerHTML='';return}
  b.style.display=st.stale?'block':'none';if(st.stale)b.textContent='Не удалось обновить данные — показаны предыдущие значения.';
  const T=tot(st.rows);
  const hasToday=(st.rows||[]).some(r=>r.date===st.today),tr=(st.rows||[]).find(r=>r.date===st.today)||{};
@@ -1062,6 +1077,38 @@ function donut(L,k,tt){
  const unit={conversions:'конверсий',amount:'заработано',clicks:'кликов',hosts:'хостов'}[k];
  el.innerHTML=`<div class="dn"><svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="${R}" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="16"/>${seg}</svg><div class="ct"><b>${fv(tt)}</b><span>${unit}</span></div></div>`+
  items.map((it,i)=>`<div class="dl"><i style="background:${DPAL[i]}"></i><div class="nm" title="${it.n}">${it.n}</div><div class="vl">${fv(it.v)}</div><div class="pc">${(it.v/tt*100).toFixed(0)}%</div></div>`).join('')}
+// ---------- Модель выплаты: берём суффикс в квадратных скобках из названия оффера ----------
+// «Loanonline.ph [CPL + CPS]» — считаем по первой цели, то есть CPL
+const PMD=[
+ {k:'now',t:'Платят сразу',g:['CPL','CPQL'],d:'CPL и CPQL — деньги за принятую заявку, конверсия видна в тот же день'},
+ {k:'issue',t:'Платят после выдачи',g:['CPS'],d:'CPS — платят, только когда заёмщику выдали деньги: это недели, а не часы'},
+ {k:'rev',t:'Доля дохода',g:['REVSHARE','REVSHARE%','RS'],d:'Revshare — процент от того, что оффер заработает на клиенте: приходит позже и не за каждый клик'}];
+const payGoal=t=>{const m=/\[([^\]]*)\]/g,a=[...String(t||'').matchAll(m)];if(!a.length)return '';
+ return a[a.length-1][1].split(/[+\/,&]/)[0].replace(/[^A-Za-z%]/g,'').toUpperCase()};
+const payModel=t=>{const g=payGoal(t);return (PMD.find(p=>p.g.includes(g))||{}).k||'other'};
+function payModels(){
+ const box=$('#pmdBody'),sub=$('#pmdSub');if(!box)return;
+ const offs=st.offers||[];
+ const z=()=>({clicks:0,hosts:0,conversions:0,amount:0,n:0});
+ const g={other:z()};PMD.forEach(p=>g[p.k]=z());
+ offs.forEach(o=>{const x=g[payModel(o.title)];x.n++;x.clicks+=+o.clicks||0;x.hosts+=+o.hosts||0;x.conversions+=+o.conversions||0;x.amount+=+o.amount||0});
+ const rows=PMD.map(p=>({p,x:g[p.k]})).concat(g.other.n?[{p:{t:'Другие модели',d:'в названии оффера нет понятного суффикса — считаем отдельно, чтобы клики не потерялись'},x:g.other}]:[]);
+ const mx=Math.max(1,...rows.map(r=>r.x.clicks)),tc=rows.reduce((a,r)=>a+r.x.clicks,0);
+ sub.innerHTML='Модель берём из суффикса в названии оффера. Ноль в нижних строках — не потерянный трафик: по этим моделям платят недели спустя или не за каждый клик'+(sts.cty?' · только '+cname(sts.cty):'');
+ if(!offs.length){box.innerHTML='<div class="msg"><p>За период кликов по офферам нет</p></div>';return}
+ const cell=(lbl,val,zero,tip)=>`<div class="pmv${zero?' zr':''}"><i>${lbl}</i><b${tip?` title="${tip}"`:''}>${val}</b></div>`;
+ box.innerHTML='<div class="pmd">'+rows.map(r=>{
+  const x=r.x,pc=tc?Math.round(x.clicks/tc*100):0;
+  return `<div class="pmr${x.conversions?' pay':''}">`
+   +`<div class="pml"><b>${r.p.t} <em>· ${fmtI(x.n)} ${plural(x.n,['оффер','оффера','офферов'])}</em></b>`
+   +`<span>${r.p.d}</span>`
+   +`<div class="pmb" title="${pc} % всех кликов за период"><i style="width:${x.clicks/mx*100}%"></i></div></div>`
+   +cell('Клики',fmtI(x.clicks),!x.clicks)
+   +cell('Хосты',fmtI(x.hosts),!x.hosts,'Сумма хостов по офферам: один посетитель мог открыть несколько офферов')
+   +cell('Конверсии',fmtI(x.conversions),!x.conversions)
+   +cell('Заработано',fmtM(x.amount,2)+' '+st.cur,!x.amount)
+   +'</div>'}).join('')+'</div>';
+}
 function bars(){
  // Сводка по деньгам за период: сколько конверсий, на какую сумму и выплачены ли они
  const CL=(st.offers||[]).flatMap(o=>o.convs||[]);
@@ -1075,6 +1122,7 @@ function bars(){
    +(inv===CL.length?' · выведены с баланса':inv?` · выведено ${inv} из ${CL.length}`:' · вывод с баланса ещё не запрошен');
  }
  $('#osrc').innerHTML=(st.osrc==='affise'?'Данные из кабинета (Affise), все офферы за период · ▲ — прирост за сегодня':st.osrc==='cabinet'?'Данные из кабинета (снимок таблицы «Офферы», 01–30.09.2026)':'Демо-распределение по офферам')+pay;const k=st.om||'conversions',all=st.offers,grow=k==='clicks'||k==='hosts',tdv=o=>(st.offToday&&st.offToday[o.id]&&st.offToday[o.id][k])||0,base=all.filter(o=>o[k]>0),L=(grow?base.filter(o=>tdv(o)>0):base).sort((a,b)=>b[k]-a[k]),hid=(grow?base:all).length-L.length,mx=Math.max(1e-9,...L.map(o=>o[k])),tt=base.reduce((a,o)=>a+o[k],0)||1;
+ payModels();
  donut(L,k,tt);$('#obars').innerHTML=(L.length?`<div class="ohead"><span>Оффер</span><span></span><span title="Тариф оффера за одну конверсию, а не сумма к выплате">Ставка</span><span>${METRIC_LBL[k]}</span></div>`:'')+(L.length?L.map((o,i)=>{const T0=st.offToday&&st.offToday[o.id],tv0=T0?T0[k]:0,td=k==='conversions'&&T0?Math.min(T0.declined||0,tv0):0,tv=tv0-td,hot=tv>0,bad=td>0;return `<div class="orow${hot||bad?' hot':''}${bad&&!hot?' bad':''}"><div class="n"><b>${i+1}</b><span class="tt">${o.title}</span>${flagsHtml(o)}${appsHtml(o)}${hot?`<span class="up" title="${upTitle(k,tv)}">▲ +${k==='amount'?fmtM(tv,2)+' '+st.cur:fmtI(tv)}</span>`:''}${bad?`<span class="up bad" title="Отклонено сегодня: ${td}">✕ +${fmtI(td)}</span>`:''}</div><div class="otr"><div class="ofill" style="width:${o[k]/mx*100}%;opacity:${hot?1:(1-i/Math.max(L.length,1)*.55).toFixed(2)}"></div></div>${payHtml(o)}<div class="val">${k==='amount'?fmtM(o[k])+' '+st.cur:fmtI(o[k])}<small>${(o[k]/tt*100).toFixed(1).replace('.',',')}% от всех</small></div>${convHtml(o)}</div>`}).join(''):`<div class="msg"><p>${grow?'Сегодня прироста по офферам нет':'Нет офферов со значениями за период'}</p></div>`)+(hid&&L.length?`<div style="color:var(--tx2);font-size:12px;margin-top:6px">${grow?'Без прироста за сегодня скрыто офферов':'Скрыто офферов без значений'}: ${hid}</div>`:'')}
 document.querySelectorAll('#omodes button').forEach(b=>b.onclick=()=>{st.om=b.dataset.o;document.querySelectorAll('#omodes button').forEach(x=>x.classList.toggle('on',x===b));st.rows&&bars()});
 const PER=7;
